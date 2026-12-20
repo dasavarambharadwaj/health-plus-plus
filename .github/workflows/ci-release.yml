@@ -62,7 +62,7 @@ jobs:
       - name: Ensure Android SDK platform 37 and build-tools installed
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-37" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "platforms;android-37.0" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Run JVM tests, guardrails, Room SQLite checks, and lint
         run: |
@@ -161,7 +161,7 @@ jobs:
       - name: Ensure Android SDK platform 37 and build-tools installed
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-37" "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "platforms;android-37.0" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Decode signing keystore to temp directory
         env:
