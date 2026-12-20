@@ -7,6 +7,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.TypeStateDao
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 data class CachedRecordRow(
@@ -54,8 +55,22 @@ data class CachedHeartRateMinute(
 )
 
 /**
+ * Privacy-safe provenance rollup (counts and source/device metadata only — zero health values,
+ * record timestamps, names, or IDs).
+ */
+data class ProvenanceSummary(
+    val typeCode: Int,
+    val dataOriginPackage: String,
+    val deviceManufacturer: String?,
+    val deviceModel: String?,
+    val deviceType: Int?,
+    val recordingMethod: Int,
+    val recordCount: Int,
+)
+
+/**
  * Strict read-only repository over `health_cache.db` for UI, widgets, and downstream epics
- * (`INV-2`, `E01-REQ-16`). Cache writes belong exclusively to the S2 sync engine.
+ * (`INV-2`, `E01-REQ-16`). Cache writes belong exclusively to the sync engine.
  */
 interface HealthCacheRepository {
     fun observeRecordCount(typeCode: RecordTypeCode): Flow<Int>
@@ -69,6 +84,10 @@ interface HealthCacheRepository {
     ): List<CachedRecordRow>
 
     suspend fun getTypeStates(): List<CachedTypeState>
+
+    fun observeTypeStates(): Flow<List<CachedTypeState>>
+
+    suspend fun getProvenanceSummaries(): List<ProvenanceSummary>
 
     suspend fun getAggregateBucket(metricType: String, localDate: String): CachedAggregateBucket?
 
@@ -132,6 +151,35 @@ class RoomHealthCacheRepository(
             )
         }
     }
+
+    override fun observeTypeStates(): Flow<List<CachedTypeState>> =
+        typeStateDao.observeAll().map { rows ->
+            rows.map { entity ->
+                CachedTypeState(
+                    typeCode = entity.typeCode,
+                    permissionArea = entity.permissionArea,
+                    backfilledFromEpochMs = entity.backfilledFromEpochMs,
+                    lastSyncEpochMs = entity.lastSyncEpochMs,
+                    recordCount = entity.recordCount,
+                    lastErrorCode = entity.lastErrorCode,
+                )
+            }
+        }
+
+    override suspend fun getProvenanceSummaries(): List<ProvenanceSummary> =
+        withContext(dispatchers.io) {
+            recordEntryDao.getProvenanceCounts().map { tuple ->
+                ProvenanceSummary(
+                    typeCode = tuple.typeCode,
+                    dataOriginPackage = tuple.dataOriginPackage,
+                    deviceManufacturer = tuple.deviceManufacturer,
+                    deviceModel = tuple.deviceModel,
+                    deviceType = tuple.deviceType,
+                    recordingMethod = tuple.recordingMethod,
+                    recordCount = tuple.recordCount,
+                )
+            }
+        }
 
     override suspend fun getAggregateBucket(
         metricType: String,

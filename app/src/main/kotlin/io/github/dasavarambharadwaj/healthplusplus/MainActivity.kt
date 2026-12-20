@@ -13,22 +13,27 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.theme.HealthPlusPlusTheme
-import io.github.dasavarambharadwaj.healthplusplus.onboarding.AppReadyPlaceholderScreen
+import io.github.dasavarambharadwaj.healthplusplus.diagnostics.SyncDiagnosticsScreen
+import io.github.dasavarambharadwaj.healthplusplus.diagnostics.SyncDiagnosticsViewModel
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncReason
 import io.github.dasavarambharadwaj.healthplusplus.onboarding.BatteryOptimizationHelper
 import io.github.dasavarambharadwaj.healthplusplus.onboarding.OnboardingScreen
 import io.github.dasavarambharadwaj.healthplusplus.onboarding.OnboardingViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: OnboardingViewModel
+    private lateinit var diagnosticsViewModel: SyncDiagnosticsViewModel
     private lateinit var permissionLauncher: ActivityResultLauncher<Set<String>>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as HealthPlusPlusApp).container
 
-        val factory = object : ViewModelProvider.Factory {
+        val onboardingFactory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return OnboardingViewModel(
@@ -40,7 +45,25 @@ class MainActivity : ComponentActivity() {
                 ) as T
             }
         }
-        viewModel = ViewModelProvider(this, factory)[OnboardingViewModel::class.java]
+        viewModel = ViewModelProvider(this, onboardingFactory)[OnboardingViewModel::class.java]
+
+        val diagnosticsFactory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return SyncDiagnosticsViewModel(
+                    healthCacheRepository = container.healthCacheRepository,
+                    permissionStateRepository = container.permissionStateRepository,
+                    syncStateStore = container.appStateSyncStore,
+                    guardSnapshotFlow = container.healthConnectGuard.snapshot,
+                    isSyncingFlow = container.deltaSyncEngine.isSyncing,
+                    syncChangeNotifier = container.syncChangeNotifier,
+                    syncTrigger = container.syncTrigger,
+                    dispatchers = container.dispatchers,
+                ) as T
+            }
+        }
+        diagnosticsViewModel =
+            ViewModelProvider(this, diagnosticsFactory)[SyncDiagnosticsViewModel::class.java]
 
         permissionLauncher = registerForActivityResult(
             container.healthPermissionGateway.createPermissionRequestContract(),
@@ -53,8 +76,11 @@ class MainActivity : ComponentActivity() {
             HealthPlusPlusTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 if (uiState.hasCompletedOnboarding) {
-                    AppReadyPlaceholderScreen(
-                        state = uiState,
+                    val diagnosticsState by diagnosticsViewModel.uiState.collectAsStateWithLifecycle()
+                    SyncDiagnosticsScreen(
+                        state = diagnosticsState,
+                        onSyncNow = diagnosticsViewModel::syncNow,
+                        onRefresh = diagnosticsViewModel::refresh,
                         onReopenOnboarding = viewModel::reopenOnboarding,
                         onOpenRationale = ::openRationaleActivity,
                     )
@@ -97,6 +123,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        val container = (application as HealthPlusPlusApp).container
+        lifecycleScope.launch {
+            if (container.appStateRepository.hasCompletedOnboarding()) {
+                container.syncTrigger.requestSync(SyncReason.APP_OPEN)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (::viewModel.isInitialized) {
@@ -104,6 +140,9 @@ class MainActivity : ComponentActivity() {
                 isIgnoringBatteryOptimizations =
                     BatteryOptimizationHelper.isIgnoringBatteryOptimizations(this),
             )
+        }
+        if (::diagnosticsViewModel.isInitialized) {
+            diagnosticsViewModel.refresh()
         }
     }
 

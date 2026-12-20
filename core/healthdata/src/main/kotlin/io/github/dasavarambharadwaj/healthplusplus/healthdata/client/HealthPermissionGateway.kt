@@ -52,7 +52,6 @@ import androidx.health.connect.client.records.WheelchairPushesRecord
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.HealthDataError
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.HealthDataResult
-import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.classifyHealthDataError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
@@ -77,14 +76,17 @@ interface HealthPermissionGateway {
 fun createHealthPermissionGateway(
     context: Context,
     dispatchers: DispatcherProvider,
+    guard: HealthConnectGuard = HealthConnectGuard(),
 ): HealthPermissionGateway = DefaultHealthConnectPermissionGateway(
     context = context.applicationContext,
     dispatchers = dispatchers,
+    guard = guard,
 )
 
 internal class DefaultHealthConnectPermissionGateway(
     private val context: Context,
     private val dispatchers: DispatcherProvider,
+    private val guard: HealthConnectGuard,
 ) : HealthPermissionGateway {
 
     override fun checkAvailability(): HealthConnectAvailability {
@@ -101,20 +103,29 @@ internal class DefaultHealthConnectPermissionGateway(
             if (checkAvailability() != HealthConnectAvailability.AVAILABLE) {
                 return@withContext HealthFeatureFlag.entries.associateWith { false }
             }
-            val client = runCatchingClient() ?: return@withContext HealthFeatureFlag.entries.associateWith { false }
-            buildMap {
-                for (flag in HealthFeatureFlag.entries) {
-                    val sdkConstant = flag.toSdkFeatureConstant()
-                    val available = try {
-                        client.features.getFeatureStatus(sdkConstant) ==
-                            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (_: Throwable) {
-                        false
+            val result = guard.execute(GuardOperation.PROBE_FEATURES) {
+                val client = HealthConnectClient.getOrCreate(context)
+                buildMap {
+                    for (flag in HealthFeatureFlag.entries) {
+                        val sdkConstant = flag.toSdkFeatureConstant()
+                        val available = try {
+                            client.features.getFeatureStatus(sdkConstant) ==
+                                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            if (guard.isRateLimitError(t)) {
+                                throw t
+                            }
+                            false
+                        }
+                        put(flag, available)
                     }
-                    put(flag, available)
                 }
+            }
+            when (result) {
+                is HealthDataResult.Success -> result.value
+                is HealthDataResult.Failure -> HealthFeatureFlag.entries.associateWith { false }
             }
         }
 
@@ -127,14 +138,9 @@ internal class DefaultHealthConnectPermissionGateway(
                     return@withContext HealthDataResult.Failure(HealthDataError.UpdateRequired)
                 HealthConnectAvailability.AVAILABLE -> Unit
             }
-            try {
+            guard.execute(GuardOperation.GET_GRANTED_PERMISSIONS) {
                 val client = HealthConnectClient.getOrCreate(context)
-                val granted = client.permissionController.getGrantedPermissions()
-                HealthDataResult.Success(granted)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                HealthDataResult.Failure(classifyHealthDataError(t))
+                client.permissionController.getGrantedPermissions()
             }
         }
 
@@ -164,12 +170,6 @@ internal class DefaultHealthConnectPermissionGateway(
 
     override fun createHealthConnectSettingsIntent(): Intent =
         Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
-
-    private fun runCatchingClient(): HealthConnectClient? = try {
-        HealthConnectClient.getOrCreate(context)
-    } catch (_: Throwable) {
-        null
-    }
 
     private fun HealthFeatureFlag.toSdkFeatureConstant(): Int = when (this) {
         HealthFeatureFlag.READ_HEALTH_DATA_IN_BACKGROUND ->

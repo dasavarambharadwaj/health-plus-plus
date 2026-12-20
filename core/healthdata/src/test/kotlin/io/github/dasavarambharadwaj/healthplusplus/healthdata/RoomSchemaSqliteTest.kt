@@ -154,6 +154,69 @@ class RoomSchemaSqliteTest {
                 countStmt.close()
             }
             assertEquals(0L, count)
+
+            // Verify S2 SQLite <=3.22 queries (INSERT OR IGNORE, provenance GROUP BY, overlap, range deletes).
+            conn.execSQL(
+                """
+                INSERT OR IGNORE INTO record_entries (
+                    record_id, type_code, data_origin_package, recording_method,
+                    device_manufacturer, device_model, device_type,
+                    start_time_epoch_ms, end_time_epoch_ms,
+                    start_zone_offset_seconds, end_zone_offset_seconds,
+                    last_modified_epoch_ms, payload_version, payload_json
+                ) VALUES (
+                    'rec-2', 1, 'com.example.fit', 2,
+                    'Example', 'Band', 6,
+                    1000, 2000, 0, 0, 2500, 1, '{"count":50}'
+                )
+                """.trimIndent(),
+            )
+            conn.execSQL(
+                """
+                INSERT OR IGNORE INTO record_entries (
+                    record_id, type_code, data_origin_package, recording_method,
+                    device_manufacturer, device_model, device_type,
+                    start_time_epoch_ms, end_time_epoch_ms,
+                    start_zone_offset_seconds, end_zone_offset_seconds,
+                    last_modified_epoch_ms, payload_version, payload_json
+                ) VALUES (
+                    'rec-2', 1, 'com.example.fit', 2,
+                    'Example', 'Band', 6,
+                    1000, 2000, 0, 0, 3000, 1, '{"count":999}'
+                )
+                """.trimIndent(),
+            )
+            val provStmt = conn.prepare(
+                "SELECT type_code, data_origin_package, COUNT(*) FROM record_entries " +
+                    "GROUP BY type_code, data_origin_package, device_manufacturer, device_model, device_type, recording_method",
+            )
+            try {
+                assertTrue(provStmt.step())
+                assertEquals(1L, provStmt.getLong(0))
+                assertEquals("com.example.fit", provStmt.getText(1))
+                assertEquals(1L, provStmt.getLong(2))
+            } finally {
+                provStmt.close()
+            }
+            conn.execSQL(
+                "INSERT OR REPLACE INTO aggregate_buckets (bucket_key, metric_type, local_date, value_json, computed_epoch_ms, expires_epoch_ms) " +
+                    "VALUES ('TOTAL_CALORIES_KCAL:2026-12-18', 'TOTAL_CALORIES_KCAL', '2026-12-18', '{}', 1, 2)",
+            )
+            conn.execSQL(
+                "UPDATE aggregate_buckets SET expires_epoch_ms = 0 " +
+                    "WHERE metric_type = 'TOTAL_CALORIES_KCAL' AND local_date >= '2026-12-18'",
+            )
+            conn.execSQL(
+                "UPDATE aggregate_buckets SET expires_epoch_ms = 0 WHERE metric_type = 'TOTAL_CALORIES_KCAL'",
+            )
+            conn.execSQL(
+                "DELETE FROM aggregate_buckets WHERE local_date = '2026-12-18' AND metric_type = 'TOTAL_CALORIES_KCAL'",
+            )
+            conn.execSQL(
+                "INSERT OR REPLACE INTO heart_rate_minutes (epoch_minute, data_origin_package, min_bpm, max_bpm, avg_bpm, sample_count) " +
+                    "VALUES (100, 'com.example.fit', 60, 70, 65.0, 60)",
+            )
+            conn.execSQL("DELETE FROM heart_rate_minutes WHERE epoch_minute >= 99 AND epoch_minute <= 101")
         }
 
         loadIntoInMemorySqlite(stateSchema) { conn ->
