@@ -158,6 +158,9 @@ class OnboardingViewModel(
         viewModelScope.launch(dispatchers.io) {
             stateMutex.withLock {
                 val completed = appStateRepository.hasCompletedOnboarding()
+                val previousGranted = permissionStateRepository.getSnapshots()
+                    .filter { it.state == HealthPermissionState.GRANTED }
+                    .mapTo(mutableSetOf()) { it.permissionName }
                 val availability = permissionGateway.checkAvailability()
                 val features = if (availability == HealthConnectAvailability.AVAILABLE) {
                     permissionGateway.probeFeatures()
@@ -174,6 +177,10 @@ class OnboardingViewModel(
                     grantedPermissions = effectiveGranted,
                     featureAvailability = features,
                 )
+                val resolvedGranted = entries
+                    .filter { it.state == HealthPermissionState.GRANTED }
+                    .mapTo(mutableSetOf()) { it.definition.permission }
+                val newlyGranted = resolvedGranted - previousGranted
                 permissionStateRepository.saveEntries(entries, clockEpochMs())
                 _uiState.update { current ->
                     buildState(
@@ -184,6 +191,9 @@ class OnboardingViewModel(
                         error = refreshError,
                         completed = completed,
                     )
+                }
+                if (completed && newlyGranted.isNotEmpty()) {
+                    syncTrigger.requestSync(SyncReason.MANUAL_REFRESH)
                 }
             }
         }

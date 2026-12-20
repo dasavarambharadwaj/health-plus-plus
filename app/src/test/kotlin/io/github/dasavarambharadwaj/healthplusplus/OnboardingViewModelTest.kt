@@ -189,6 +189,59 @@ class OnboardingViewModelTest {
         assertEquals(42, state.deniedCount)
     }
 
+    @Test
+    fun onPermissionResultTriggersManualRefreshOnlyWhenCompletedAndNewGrantAdded() = runTest(testDispatcher) {
+        val granted = mutableSetOf("android.permission.health.READ_STEPS")
+        val gateway = object : HealthPermissionGateway {
+            override fun checkAvailability(): HealthConnectAvailability = HealthConnectAvailability.AVAILABLE
+            override suspend fun probeFeatures(): Map<HealthFeatureFlag, Boolean> =
+                HealthFeatureFlag.entries.associateWith { true }
+            override suspend fun getGrantedPermissions(): HealthDataResult<Set<String>> =
+                HealthDataResult.Success(granted.toSet())
+            override suspend fun loadPermissionEntries(): HealthDataResult<List<PermissionEntry>> =
+                HealthDataResult.Success(
+                    HealthPermissionCatalog.resolveAllStates(granted.toSet(), probeFeatures()),
+                )
+            override fun createPermissionRequestContract(): ActivityResultContract<Set<String>, Set<String>> =
+                error("Not used")
+            override fun createHealthConnectSettingsIntent(): Intent = error("Not used")
+        }
+        val permissionRepo = FakePermissionStateRepository()
+        val appStateRepo = FakeAppStateRepository()
+        val syncTrigger = RecordingSyncTrigger()
+        val vm = createViewModel(gateway, permissionRepo, appStateRepo, syncTrigger)
+
+        // Before enterApp(), newly granted permissions must not trigger MANUAL_REFRESH.
+        vm.onPermissionResult(granted.toSet())
+        advanceUntilIdle()
+        assertTrue(syncTrigger.reasons.isEmpty())
+
+        // Entering the app fires ONBOARDING_COMPLETE once.
+        vm.enterApp()
+        advanceUntilIdle()
+        assertEquals(listOf(SyncReason.ONBOARDING_COMPLETE), syncTrigger.reasons)
+
+        // Re-reporting the same already-granted permission must not trigger redundant sync.
+        vm.onPermissionResult(granted.toSet())
+        advanceUntilIdle()
+        assertEquals(listOf(SyncReason.ONBOARDING_COMPLETE), syncTrigger.reasons)
+
+        // Revoking a permission must not trigger MANUAL_REFRESH.
+        granted.clear()
+        vm.onPermissionResult(emptySet())
+        advanceUntilIdle()
+        assertEquals(listOf(SyncReason.ONBOARDING_COMPLETE), syncTrigger.reasons)
+
+        // Granting a new permission after onboarding completes triggers MANUAL_REFRESH.
+        granted.add("android.permission.health.READ_HEART_RATE")
+        vm.onPermissionResult(granted.toSet())
+        advanceUntilIdle()
+        assertEquals(
+            listOf(SyncReason.ONBOARDING_COMPLETE, SyncReason.MANUAL_REFRESH),
+            syncTrigger.reasons,
+        )
+    }
+
     private fun createViewModel(
         gateway: HealthPermissionGateway,
         permissionRepo: PermissionStateRepository,

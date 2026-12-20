@@ -376,9 +376,8 @@ class TodayShellComposeTest {
         composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Done")
 
         composeRule.onNodeWithTag("bottom_tab_explore").performClick()
-        waitForTag("explore_placeholder")
+        waitForTag("explore_screen")
         assertAnyText("Explore")
-        assertAnyText("Stage 1 placeholder")
         composeRule.onNodeWithTag("today_edit_panel").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tab_today").assertTextEquals("Today")
 
@@ -679,7 +678,7 @@ class TodayShellComposeTest {
         val deepLinkState = mutableStateOf<HealthDeepLink?>(null)
         setShell(deepLinkState = deepLinkState)
         composeRule.onNodeWithTag("bottom_tab_explore").performClick()
-        waitForTag("explore_placeholder")
+        waitForTag("explore_screen")
 
         composeRule.runOnIdle {
             deepLinkState.value = HealthDeepLinks.parse("healthplusplus://today/track")
@@ -702,7 +701,7 @@ class TodayShellComposeTest {
             .performScrollToNode(hasTestTag("today_title"))
         composeRule.onNodeWithTag("today_title").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tab_explore").performClick()
-        waitForTag("explore_placeholder")
+        waitForTag("explore_screen")
         composeRule.onNodeWithTag("bottom_tab_today").performClick()
         waitForTag("today_title")
         composeRule.onNodeWithTag("today_title").assertIsDisplayed()

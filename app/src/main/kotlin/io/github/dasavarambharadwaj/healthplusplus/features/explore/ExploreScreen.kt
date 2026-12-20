@@ -1,0 +1,577 @@
+package io.github.dasavarambharadwaj.healthplusplus.features.explore
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.StatusPill
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
+
+/**
+ * Calm, open-canvas Stage 1 `Explore` screen covering all 42 Health Connect record types grouped
+ * across the 7 non-special permission categories (`E03-REQ-08`, `E03-REQ-08b`, `E03-REQ-09`,
+ * `DESIGN.md`, `INV-3`, `INV-4`).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExploreScreen(
+    state: ExploreUiState,
+    onSelectMetric: (RecordTypeCode) -> Unit,
+    onDismissDetail: () -> Unit,
+    onRequestPermissions: (Set<String>) -> Unit,
+    onOpenHealthConnectSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHealthColors.current
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("explore_screen"),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("explore_list"),
+            contentPadding = PaddingValues(
+                start = HealthSpacing.CompactHorizontalMargin,
+                end = HealthSpacing.CompactHorizontalMargin,
+                top = HealthSpacing.Space5,
+                bottom = HealthSpacing.Space5,
+            ),
+            verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space5),
+        ) {
+            item(key = "explore_header") {
+                ExploreHeader(state = state)
+            }
+
+            state.errorMessage?.let { message ->
+                item(key = "explore_error") {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                        modifier = Modifier.testTag("explore_error"),
+                    )
+                }
+            }
+
+            if (!state.isLoading && !state.hasPermissionSnapshot) {
+                item(key = "explore_empty_permissions") {
+                    EmptyPermissionSnapshotCard(
+                        onGrantAccess = {
+                            onRequestPermissions(state.allRequestableDeniedPermissions)
+                        },
+                        grantEnabled = state.allRequestableDeniedPermissions.isNotEmpty(),
+                        onOpenSettings = onOpenHealthConnectSettings,
+                    )
+                }
+            } else {
+                items(
+                    items = state.categories,
+                    key = { it.group.name },
+                ) { category ->
+                    CategorySection(
+                        category = category,
+                        onSelectMetric = onSelectMetric,
+                        onRequestPermissions = onRequestPermissions,
+                        onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                    )
+                }
+            }
+        }
+    }
+
+    val selectedDetail = state.selectedDetail
+    if (selectedDetail != null) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissDetail,
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            ExploreDetailSheet(detail = selectedDetail)
+        }
+    }
+}
+
+@Composable
+private fun ExploreHeader(state: ExploreUiState) {
+    val colors = LocalHealthColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space1)) {
+        Text(
+            text = "Explore",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("explore_title"),
+        )
+        if (state.hasPermissionSnapshot) {
+            val summary = buildString {
+                append("${state.grantedMetricCount} granted")
+                append(" · ${state.deniedMetricCount} denied")
+                if (state.unavailableMetricCount > 0) {
+                    append(" · ${state.unavailableMetricCount} unavailable")
+                }
+            }
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+                modifier = Modifier.testTag("explore_counts"),
+            )
+        } else if (!state.isLoading) {
+            Text(
+                text = "Raw Health Connect metrics grouped by category",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyPermissionSnapshotCard(
+    onGrantAccess: () -> Unit,
+    grantEnabled: Boolean,
+    onOpenSettings: () -> Unit,
+) {
+    val colors = LocalHealthColors.current
+    Surface(
+        shape = RoundedCornerShape(HealthRadii.Medium),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("explore_empty_permissions_card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(HealthSpacing.Space4),
+            verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space3),
+        ) {
+            Text(
+                text = "No Health Connect permissions yet",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "Grant read access to inspect synced raw metrics and source devices here, or open Health Connect settings to review permissions.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(HealthSpacing.Space2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onGrantAccess,
+                    enabled = grantEnabled,
+                    modifier = Modifier.testTag("explore_empty_grant_button"),
+                ) {
+                    Text("Grant access")
+                }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.testTag("explore_empty_settings_button"),
+                ) {
+                    Text("Settings")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategorySection(
+    category: ExploreCategoryUi,
+    onSelectMetric: (RecordTypeCode) -> Unit,
+    onRequestPermissions: (Set<String>) -> Unit,
+    onOpenHealthConnectSettings: () -> Unit,
+) {
+    val colors = LocalHealthColors.current
+    val pillContainer = if (category.statusLabel == "GRANTED") {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val pillContent = if (category.statusLabel == "GRANTED") {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        colors.inkSecondary
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("explore_category_${category.group.name.lowercase()}"),
+        verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space2),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = category.group.displayTitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            StatusPill(
+                label = category.statusLabel,
+                containerColor = pillContainer,
+                contentColor = pillContent,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(colors.borderSubtle),
+        )
+
+        if (category.grantedMetrics.isNotEmpty()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                category.grantedMetrics.forEachIndexed { index, metric ->
+                    GrantedMetricRow(
+                        metric = metric,
+                        onClick = { onSelectMetric(metric.typeCode) },
+                    )
+                    if (index < category.grantedMetrics.lastIndex) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(colors.borderSubtle.copy(alpha = 0.6f)),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (category.deniedMetrics.isNotEmpty()) {
+            DeniedPermissionsCard(
+                category = category,
+                onRequestPermissions = onRequestPermissions,
+                onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+            )
+        }
+
+        if (category.unavailableMetrics.isNotEmpty()) {
+            val titles = category.unavailableMetrics.joinToString(", ") { it.title }
+            Text(
+                text = "Unavailable on this device: $titles. Excluded from permission requests.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+                modifier = Modifier
+                    .padding(top = HealthSpacing.Space1)
+                    .testTag("explore_unavailable_${category.group.name.lowercase()}"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GrantedMetricRow(
+    metric: ExploreMetricRowUi,
+    onClick: () -> Unit,
+) {
+    val colors = LocalHealthColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("explore_metric_${metric.typeCode.name.lowercase()}")
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = HealthSpacing.Space3),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = metric.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = HealthSpacing.Space3),
+            )
+            Text(
+                text = metric.valueText,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = if (metric.hasRecords) MaterialTheme.colorScheme.primary else colors.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (metric.hasRecords) {
+            val recordWord = if (metric.recordCount == 1) "record" else "records"
+            val metaLine = buildString {
+                append("${metric.recordCount} $recordWord")
+                metric.latestTimestampLabel?.let { append(" · $it") }
+            }
+            Text(
+                text = metaLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+            )
+            metric.provenanceSummary?.let { summary ->
+                val provenanceText = if (metric.extraSourceCount > 0) {
+                    val word = if (metric.extraSourceCount == 1) "source" else "sources"
+                    "$summary · +${metric.extraSourceCount} $word"
+                } else {
+                    summary
+                }
+                Text(
+                    text = provenanceText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = colors.inkSecondary,
+                )
+            }
+        } else {
+            Text(
+                text = "No synced records yet",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeniedPermissionsCard(
+    category: ExploreCategoryUi,
+    onRequestPermissions: (Set<String>) -> Unit,
+    onOpenHealthConnectSettings: () -> Unit,
+) {
+    val colors = LocalHealthColors.current
+    val deniedTitles = category.deniedMetrics.joinToString(", ") { it.title }
+    Surface(
+        shape = RoundedCornerShape(HealthRadii.Medium),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("explore_denied_card_${category.group.name.lowercase()}"),
+    ) {
+        Column(
+            modifier = Modifier.padding(HealthSpacing.Space3),
+            verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space2),
+        ) {
+            Text(
+                text = "Access needed: $deniedTitles",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkPrimary,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(HealthSpacing.Space2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { onRequestPermissions(category.requestableDeniedPermissions) },
+                    enabled = category.requestableDeniedPermissions.isNotEmpty(),
+                    modifier = Modifier.testTag("explore_grant_${category.group.name.lowercase()}"),
+                ) {
+                    Text("Grant access")
+                }
+                TextButton(
+                    onClick = onOpenHealthConnectSettings,
+                    modifier = Modifier.testTag("explore_settings_${category.group.name.lowercase()}"),
+                ) {
+                    Text("Settings")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreDetailSheet(detail: ExploreMetricDetailUi) {
+    val colors = LocalHealthColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("explore_detail_sheet")
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = HealthSpacing.CompactHorizontalMargin)
+            .padding(bottom = HealthSpacing.Space6),
+        verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space3),
+    ) {
+        Text(
+            text = detail.title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = detail.latestValueText,
+            style = MaterialTheme.typography.headlineSmall,
+            color = if (detail.recordCount > 0) MaterialTheme.colorScheme.primary else colors.inkSecondary,
+        )
+        val recordWord = if (detail.recordCount == 1) "record" else "records"
+        Text(
+            text = "Raw Health Connect data · ${detail.recordCount} $recordWord cached",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.inkSecondary,
+        )
+
+        detail.errorMessage?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+            )
+        }
+
+        if (detail.isLoading) {
+            Text(
+                text = "Loading recent entries…",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+            )
+        } else {
+            if (detail.provenance.isNotEmpty()) {
+                Text(
+                    text = "SOURCES",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space2)) {
+                    detail.provenance.forEach { item ->
+                        val countWord = if (item.recordCount == 1) "record" else "records"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                text = item.summaryLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkPrimary,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = HealthSpacing.Space2),
+                            )
+                            Text(
+                                text = "${item.recordCount} $countWord",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "RECENT ENTRIES",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (detail.recentEntries.isEmpty()) {
+                Text(
+                    text = "No synced records yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary,
+                )
+            } else {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    detail.recentEntries.forEachIndexed { index, entry ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("explore_detail_entry_$index")
+                                .padding(vertical = HealthSpacing.Space2),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = entry.valueText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.inkPrimary,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = HealthSpacing.Space2),
+                                )
+                                Text(
+                                    text = entry.timestampLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                            if (entry.sourceSummary.isNotBlank()) {
+                                Text(
+                                    text = entry.sourceSummary,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                            entry.detailLines.forEach { line ->
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                        }
+                        if (index < detail.recentEntries.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(colors.borderSubtle.copy(alpha = 0.6f)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

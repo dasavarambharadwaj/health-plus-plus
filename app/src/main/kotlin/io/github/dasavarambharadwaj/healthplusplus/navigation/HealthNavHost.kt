@@ -44,7 +44,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
-import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExplorePlaceholderScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreViewModel
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayViewModel
 import io.github.dasavarambharadwaj.healthplusplus.features.today.WorkoutDetailScreen
@@ -86,6 +87,8 @@ fun HealthNavHost(
     dispatchers: DispatcherProvider = DefaultDispatcherProvider(),
     onOpenRationale: () -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
+    onRequestPermissions: (Set<String>) -> Unit = {},
+    onOpenHealthConnectSettings: () -> Unit = {},
     diagnosticsContent: @Composable (onBack: () -> Unit) -> Unit = { onBack ->
         DiagnosticsFallback(onBack = onBack)
     },
@@ -185,7 +188,24 @@ fun HealthNavHost(
                 )
             }
             composable(HealthRoutes.EXPLORE) {
-                ExplorePlaceholderScreen()
+                val exploreViewModel: ExploreViewModel = viewModel(
+                    key = "explore_view_model",
+                    factory = ExploreViewModel.factory(
+                        healthCacheRepository = healthCacheRepository,
+                        permissionStateRepository = permissionStateRepository,
+                        syncChangeNotifier = syncChangeNotifier,
+                        dispatchers = dispatchers,
+                        zoneId = zoneId,
+                    ),
+                )
+                val exploreState by exploreViewModel.uiState.collectAsStateWithLifecycle()
+                ExploreScreen(
+                    state = exploreState,
+                    onSelectMetric = exploreViewModel::openMetricDetail,
+                    onDismissDetail = exploreViewModel::dismissDetail,
+                    onRequestPermissions = onRequestPermissions,
+                    onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                )
             }
             composable(HealthRoutes.YOU) {
                 YouPlaceholderScreen(

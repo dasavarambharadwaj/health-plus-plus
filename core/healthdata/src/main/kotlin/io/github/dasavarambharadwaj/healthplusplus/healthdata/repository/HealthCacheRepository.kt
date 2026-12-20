@@ -91,6 +91,10 @@ interface HealthCacheRepository {
 
     suspend fun getRecordById(recordId: String): CachedRecordRow?
 
+    suspend fun getLatestRecordPerType(): List<CachedRecordRow>
+
+    suspend fun getRecentRecords(typeCode: RecordTypeCode, limit: Int): List<CachedRecordRow>
+
     suspend fun getTypeStates(): List<CachedTypeState>
 
     fun observeTypeStates(): Flow<List<CachedTypeState>>
@@ -146,6 +150,22 @@ class RoomHealthCacheRepository(
         withContext(dispatchers.io) {
             recordEntryDao.findByIds(listOf(recordId)).firstOrNull()?.toCachedRecordRow()
         }
+
+    override suspend fun getLatestRecordPerType(): List<CachedRecordRow> =
+        withContext(dispatchers.io) {
+            recordEntryDao.findLatestPerType().map { entity -> entity.toCachedRecordRow() }
+        }
+
+    override suspend fun getRecentRecords(
+        typeCode: RecordTypeCode,
+        limit: Int,
+    ): List<CachedRecordRow> = withContext(dispatchers.io) {
+        if (limit <= 0) return@withContext emptyList()
+        recordEntryDao.findRecentByType(
+            typeCode = typeCode.code,
+            limit = limit,
+        ).map { entity -> entity.toCachedRecordRow() }
+    }
 
     override suspend fun getTypeStates(): List<CachedTypeState> = withContext(dispatchers.io) {
         typeStateDao.getAll().map { entity ->

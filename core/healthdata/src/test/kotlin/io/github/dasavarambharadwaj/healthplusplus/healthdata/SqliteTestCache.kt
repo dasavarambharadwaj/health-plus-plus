@@ -206,6 +206,46 @@ class SqliteTestCache : Closeable {
             }
         }
 
+        override suspend fun findLatestPerType(): List<RecordEntryEntity> {
+            val stmt = connection.prepare(
+                "SELECT r.* FROM record_entries r " +
+                    "INNER JOIN (" +
+                    "SELECT t.type_code, t.max_start, MAX(r2.record_id) AS max_record_id " +
+                    "FROM (" +
+                    "SELECT type_code, MAX(start_time_epoch_ms) AS max_start " +
+                    "FROM record_entries " +
+                    "GROUP BY type_code" +
+                    ") t " +
+                    "INNER JOIN record_entries r2 " +
+                    "ON r2.type_code = t.type_code " +
+                    "AND r2.start_time_epoch_ms = t.max_start " +
+                    "GROUP BY t.type_code, t.max_start" +
+                    ") latest " +
+                    "ON r.type_code = latest.type_code " +
+                    "AND r.start_time_epoch_ms = latest.max_start " +
+                    "AND r.record_id = latest.max_record_id " +
+                    "ORDER BY r.type_code ASC",
+            )
+            return try {
+                readRecords(stmt)
+            } finally {
+                stmt.close()
+            }
+        }
+
+        override suspend fun findRecentByType(typeCode: Int, limit: Int): List<RecordEntryEntity> {
+            val stmt = connection.prepare(
+                "SELECT * FROM record_entries WHERE type_code = ? ORDER BY start_time_epoch_ms DESC, record_id DESC LIMIT ?",
+            )
+            return try {
+                stmt.bindLong(1, typeCode.toLong())
+                stmt.bindLong(2, limit.toLong())
+                readRecords(stmt)
+            } finally {
+                stmt.close()
+            }
+        }
+
         override suspend fun getProvenanceCounts(): List<ProvenanceCountTuple> {
             val stmt = connection.prepare(
                 "SELECT type_code, data_origin_package, device_manufacturer, device_model, device_type, recording_method, COUNT(*) " +

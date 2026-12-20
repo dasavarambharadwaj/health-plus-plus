@@ -35,9 +35,13 @@ internal class FakeHealthCacheRepository(
 ) : HealthCacheRepository {
     val records = MutableStateFlow(initialRecords)
     val aggregates = MutableStateFlow(initialAggregates)
+    val typeStates = MutableStateFlow<List<CachedTypeState>>(emptyList())
+    val provenanceOverride = MutableStateFlow<List<ProvenanceSummary>?>(null)
     val failingTypes = mutableSetOf<Int>()
     var rangeQueryCount = 0
     var overlapQueryCount = 0
+    var latestQueryCount = 0
+    var recentQueryCount = 0
 
     override fun observeRecordCount(typeCode: RecordTypeCode): Flow<Int> =
         records.map { list -> list.count { it.typeCode == typeCode.code } }
@@ -76,11 +80,65 @@ internal class FakeHealthCacheRepository(
     override suspend fun getRecordById(recordId: String): CachedRecordRow? =
         records.value.firstOrNull { it.recordId == recordId }
 
-    override suspend fun getTypeStates(): List<CachedTypeState> = emptyList()
+    override suspend fun getLatestRecordPerType(): List<CachedRecordRow> {
+        latestQueryCount += 1
+        return records.value
+            .groupBy { it.typeCode }
+            .values
+            .mapNotNull { rows ->
+                rows.maxWithOrNull(compareBy<CachedRecordRow> { it.startTimeEpochMs }.thenBy { it.recordId })
+            }
+            .sortedBy { it.typeCode }
+    }
 
-    override fun observeTypeStates(): Flow<List<CachedTypeState>> = MutableStateFlow(emptyList())
+    override suspend fun getRecentRecords(
+        typeCode: RecordTypeCode,
+        limit: Int,
+    ): List<CachedRecordRow> {
+        recentQueryCount += 1
+        if (typeCode.code in failingTypes) error("Simulated cache read failure")
+        if (limit <= 0) return emptyList()
+        return records.value
+            .filter { it.typeCode == typeCode.code }
+            .sortedWith(
+                compareByDescending<CachedRecordRow> { it.startTimeEpochMs }
+                    .thenByDescending { it.recordId },
+            )
+            .take(limit)
+    }
 
-    override suspend fun getProvenanceSummaries(): List<ProvenanceSummary> = emptyList()
+    override suspend fun getTypeStates(): List<CachedTypeState> = typeStates.value
+
+    override fun observeTypeStates(): Flow<List<CachedTypeState>> = typeStates
+
+    override suspend fun getProvenanceSummaries(): List<ProvenanceSummary> {
+        provenanceOverride.value?.let { return it }
+        return records.value
+            .groupBy { row ->
+                listOf(
+                    row.typeCode,
+                    row.dataOriginPackage,
+                    row.deviceManufacturer,
+                    row.deviceModel,
+                    row.deviceType,
+                    row.recordingMethod,
+                )
+            }
+            .values
+            .map { group ->
+                val sample = group.first()
+                ProvenanceSummary(
+                    typeCode = sample.typeCode,
+                    dataOriginPackage = sample.dataOriginPackage,
+                    deviceManufacturer = sample.deviceManufacturer,
+                    deviceModel = sample.deviceModel,
+                    deviceType = sample.deviceType,
+                    recordingMethod = sample.recordingMethod,
+                    recordCount = group.size,
+                )
+            }
+            .sortedWith(compareBy<ProvenanceSummary> { it.typeCode }.thenByDescending { it.recordCount })
+    }
 
     override suspend fun getAggregateBucket(
         metricType: String,
@@ -203,8 +261,9 @@ internal fun cachedRecord(
     endTimeEpochMs: Long,
     payloadJson: String,
     originPackage: String = "com.example.fit",
-    manufacturer: String = "Example",
-    model: String = "Band",
+    manufacturer: String? = "Example",
+    model: String? = "Band",
+    deviceType: Int? = 6,
     recordingMethod: Int = 2,
 ): CachedRecordRow = CachedRecordRow(
     recordId = recordId,
@@ -213,7 +272,7 @@ internal fun cachedRecord(
     recordingMethod = recordingMethod,
     deviceManufacturer = manufacturer,
     deviceModel = model,
-    deviceType = 6,
+    deviceType = deviceType,
     startTimeEpochMs = startTimeEpochMs,
     endTimeEpochMs = endTimeEpochMs,
     startZoneOffsetSeconds = 0,

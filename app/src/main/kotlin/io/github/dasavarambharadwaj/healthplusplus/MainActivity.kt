@@ -97,6 +97,14 @@ class MainActivity : ComponentActivity() {
                         dispatchers = container.dispatchers,
                         onOpenRationale = ::openRationaleActivity,
                         onReopenOnboarding = viewModel::reopenOnboarding,
+                        onRequestPermissions = { permissions ->
+                            if (permissions.isNotEmpty()) {
+                                permissionLauncher.launch(permissions)
+                            }
+                        },
+                        onOpenHealthConnectSettings = {
+                            openHealthConnectSettings(container)
+                        },
                         diagnosticsContent = { onBack ->
                             val diagnosticsState by diagnosticsViewModel.uiState.collectAsStateWithLifecycle()
                             SyncDiagnosticsScreen(

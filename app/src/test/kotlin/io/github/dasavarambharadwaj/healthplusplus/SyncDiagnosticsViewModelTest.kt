@@ -209,6 +209,11 @@ class SyncDiagnosticsViewModelTest {
             endEpochMs: Long,
         ): List<CachedRecordRow> = emptyList()
         override suspend fun getRecordById(recordId: String): CachedRecordRow? = null
+        override suspend fun getLatestRecordPerType(): List<CachedRecordRow> = emptyList()
+        override suspend fun getRecentRecords(
+            typeCode: RecordTypeCode,
+            limit: Int,
+        ): List<CachedRecordRow> = emptyList()
         override suspend fun getTypeStates(): List<CachedTypeState> = stateFlow.value
         override fun observeTypeStates(): Flow<List<CachedTypeState>> = stateFlow
         override suspend fun getProvenanceSummaries(): List<ProvenanceSummary> = provenance
