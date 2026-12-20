@@ -3,7 +3,7 @@ title: 'Sync granted Health Connect records into health_cache.db and verify quot
 type: feature
 ticket: '2'
 created: '2026-12-20'
-status: built
+status: done
 baseline_revision: 'b3b28cc7417112d5f72cc9b70a7cb6cb4674ccd8'
 route: full
 route_source: auto
@@ -115,7 +115,7 @@ context:
 - Implemented the single process-wide `HealthConnectGuard`, 42-type public-getter record mapper, read-only `Changes` delta sync engine, whole-day `aggregate()` cache, local per-minute heart rate rollups, foreground withheld-route re-reads, periodic 24h add-only import sweep, `WorkManager` scheduling, and privacy-safe local `SyncDiagnosticsScreen` without bumping either Room schema beyond v1 (`core/healthdata/schemas/**/1.json` untouched).
 - Pass 1 `quick` review filed 20 findings (3 high, 14 medium, 3 low): applied 19 patches directly (including switching aggregate invalidation to `UPDATE ... SET expires_epoch_ms = 0` with post-success empty-day cleanup, atomic guard persistence + post-pacer backoff re-check, per-metric aggregate fallback, narrowed partial-group token persistence, transactional HR rollup recomputation, clock-rollback clamping, `ChangesTokenExpired` handling, repeating-token guard, dark/AMOLED pill contrast, ticking backoff countdown, `Result.retry()` for one-shot workers, and overlapping raw-row aggregate test coverage) and deferred 1 pre-existing S1 `HealthPermissionGateway.probeFeatures()` contract item to `../../../deferred-work.md`.
 - Final verification passed via cached Gradle `9.6.0` + Android Studio JBR (JDK 25): `:core:insights:test` (2/2), `:core:healthdata:testDebugUnitTest` (31/31), `:app:testDebugUnitTest` (17/17; 50/50 total), `:app:lintDebug`, `:app:assembleRelease`, and `./scripts/verify_release_manifest.sh` (`0 network/wifi, 42 READ_* HC permissions, rationale + alias present, allowBackup=false`).
-- Manual Samsung One UI HITL verification (partial permission denial with `ActivityIntensityRecord`, multi-hour/overnight background interval quota soak, and `adb logcat` inspection) remains pending on device.
+- Manual Samsung One UI HITL verification (2026-12-20, `v0.2.0`): author confirmed sync is working on device with zero blocks or rate limits; marked Story `1.2` and Epic `1` `done`.
 
 ## Plan Change Log
 
