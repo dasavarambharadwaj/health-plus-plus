@@ -4,6 +4,7 @@
 build/
 */build/
 */*/build/
+app/release/
 .idea/
 *.iml
 local.properties

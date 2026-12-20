@@ -3,7 +3,7 @@ title: 'Install health ++ via Obtainium and grant Health Connect permissions'
 type: feature
 ticket: '1'
 created: '2026-12-19'
-status: built
+status: done
 baseline_revision: 'NO_VCS'
 route: full
 route_source: auto
