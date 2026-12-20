@@ -1,0 +1,143 @@
+package io.github.dasavarambharadwaj.healthplusplus.designsystem.theme
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthExtendedColors
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSeedPalettes
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthThemeMode
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthThemeSeed
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthTypography
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.SeedPalette
+
+val HealthShapes = Shapes(
+    small = RoundedCornerShape(HealthRadii.Small),
+    medium = RoundedCornerShape(HealthRadii.Medium),
+    large = RoundedCornerShape(HealthRadii.Large),
+    extraLarge = RoundedCornerShape(HealthRadii.ExtraLarge),
+)
+
+private fun SeedPalette.toLightColorScheme(): ColorScheme = lightColorScheme(
+    primary = primary,
+    onPrimary = onPrimary,
+    primaryContainer = primaryContainer,
+    onPrimaryContainer = onPrimaryContainer,
+    secondary = primarySoft,
+    onSecondary = onPrimary,
+    secondaryContainer = trackBg,
+    onSecondaryContainer = inkPrimary,
+    background = surfaceBase,
+    onBackground = inkPrimary,
+    surface = surfaceBase,
+    onSurface = inkPrimary,
+    surfaceVariant = surfaceContainer,
+    onSurfaceVariant = inkSecondary,
+    surfaceContainerLowest = surfaceBase,
+    surfaceContainerLow = surfaceBase,
+    surfaceContainer = surfaceContainer,
+    surfaceContainerHigh = surfaceContainerHigh,
+    surfaceContainerHighest = surfaceContainerHigh,
+    outline = borderSubtle,
+    outlineVariant = borderSubtle,
+)
+
+private fun SeedPalette.toDarkColorScheme(amoled: Boolean): ColorScheme {
+    val baseSurface = if (amoled) HealthSeedPalettes.AmoledSurface else surfaceBase
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = primarySoft,
+        onSecondary = onPrimary,
+        secondaryContainer = trackBg,
+        onSecondaryContainer = inkPrimary,
+        background = baseSurface,
+        onBackground = inkPrimary,
+        surface = baseSurface,
+        onSurface = inkPrimary,
+        surfaceVariant = surfaceContainer,
+        onSurfaceVariant = inkSecondary,
+        surfaceContainerLowest = baseSurface,
+        surfaceContainerLow = baseSurface,
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = surfaceContainerHigh,
+        surfaceContainerHighest = surfaceContainerHigh,
+        outline = borderSubtle,
+        outlineVariant = borderSubtle,
+    )
+}
+
+@Composable
+fun HealthPlusPlusTheme(
+    themeMode: HealthThemeMode = HealthThemeMode.SYSTEM,
+    seed: HealthThemeSeed = HealthThemeSeed.SAGE,
+    useDynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val isDark = when (themeMode) {
+        HealthThemeMode.SYSTEM -> isSystemInDarkTheme()
+        HealthThemeMode.LIGHT -> false
+        HealthThemeMode.DARK, HealthThemeMode.AMOLED -> true
+    }
+    val isAmoled = themeMode == HealthThemeMode.AMOLED
+    val context = LocalContext.current
+
+    val palette = HealthSeedPalettes.paletteFor(seed = seed, isDark = isDark)
+    val baseScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (isDark) palette.toDarkColorScheme(amoled = isAmoled) else palette.toLightColorScheme()
+    }
+
+    val colorScheme = if (isAmoled) {
+        baseScheme.copy(
+            background = HealthSeedPalettes.AmoledSurface,
+            surface = HealthSeedPalettes.AmoledSurface,
+            surfaceContainerLowest = HealthSeedPalettes.AmoledSurface,
+            surfaceContainerLow = HealthSeedPalettes.AmoledSurface,
+        )
+    } else {
+        baseScheme
+    }
+
+    val extendedColors = HealthExtendedColors(
+        surfaceBase = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
+        surfaceContainer = colorScheme.surfaceContainer,
+        surfaceContainerHigh = colorScheme.surfaceContainerHigh,
+        primarySoft = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            colorScheme.primary.copy(alpha = 0.72f)
+        } else {
+            palette.primarySoft
+        },
+        trackBg = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            colorScheme.surfaceContainerHigh
+        } else {
+            palette.trackBg
+        },
+        inkPrimary = colorScheme.onBackground,
+        inkSecondary = colorScheme.onSurfaceVariant,
+        borderSubtle = colorScheme.outlineVariant,
+    )
+
+    CompositionLocalProvider(LocalHealthColors provides extendedColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = HealthTypography,
+            shapes = HealthShapes,
+            content = content,
+        )
+    }
+}

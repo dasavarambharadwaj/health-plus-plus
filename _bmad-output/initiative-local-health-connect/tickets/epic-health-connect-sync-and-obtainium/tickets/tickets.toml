@@ -1,0 +1,50 @@
+# Draft stories for E01: Health Connect Sync Engine & Obtainium Release
+# Table order is build order. `id` is permanent, never reused.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Install health ++ via Obtainium and grant Health Connect permissions"
+description = "Scaffold the offline 4-module Gradle project (pre-configuring :core:insights JVM/test setup and handing off health_cache.db, app_state.db, and module boundaries to S2, E03, and E02), enforce zero-network and read-only rules, publish a signed GitHub Release APK, and run rationale, grouped permission (including ActivityIntensityRecord), and Samsung battery onboarding. The author installs via Obtainium on latest Android Samsung One UI and checks Enhanced Confirmation Mode behavior."
+verify = "CI passes manifest zero-network, read-only, JVM layering, no-runBlocking, Room migration, and post-R8 manifest keep checks (E04 adds Glance callbacks); the author installs the signed APK via Obtainium, completes rationale, permission, and battery helper flows, and records whether background/history grants are gated."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03", "E01-REQ-04", "E01-REQ-06", "E01-REQ-15", "E01-REQ-16"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-4"]
+context = [
+  "_bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md",
+  "_bmad-output/research-android-health-connect-and-jetpack-glanc/research-android-health-connect-and-jetpack-glanc.md",
+  "_bmad-output/health-connect-data-catalog.md",
+]
+references = [
+  "architecture — _bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md (AD-1, AD-2, AD-3, AD-4, AD-6, Stack)",
+  "research — _bmad-output/research-android-health-connect-and-jetpack-glanc/research-android-health-connect-and-jetpack-glanc.md (section 2–3)",
+  "companion — _bmad-output/health-connect-data-catalog.md (section 10)",
+]
+after = []
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Sync granted Health Connect records into health_cache.db and verify quotas"
+description = "Implement the single Health Connect rate-limit guard and read-only Changes delta sync engine caching records, whole-day aggregates, and heart rate minute rollups into health_cache.db, exposing WorkManager sync triggers, change flows, permission state, and read-only repositories to E03, E02, and E04–E10 alongside a local diagnostics screen. The author tests background intervals and partial permissions on Samsung One UI to confirm quota stability."
+verify = "Unit tests verify token ordering, upsert-plus-delete retention, expired-cursor fallback, background visibility gating, climbing backoff/pacer, aggregate invalidation, heart_rate_minutes rollups, withheld ExerciseRoute re-reads, and add-only sweeps; on the author's phone, the diagnostics screen displays per-type counts, provenance, permissions, and call counters (ActivityIntensityRecord included when available), logs omit health values, and denied permissions do not block granted metrics."
+covers = ["E01-REQ-05", "E01-REQ-07", "E01-REQ-08", "E01-REQ-09", "E01-REQ-10", "E01-REQ-11", "E01-REQ-12", "E01-REQ-13", "E01-REQ-14"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-4"]
+context = [
+  "_bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md",
+  "_bmad-output/health-connect-data-catalog.md",
+  "_bmad-output/research-android-health-connect-and-jetpack-glanc/research-android-health-connect-and-jetpack-glanc.md",
+]
+references = [
+  "architecture — _bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md (AD-3, AD-6, AD-7)",
+  "companion — _bmad-output/health-connect-data-catalog.md (section 1–9)",
+  "research — _bmad-output/research-android-health-connect-and-jetpack-glanc/research-android-health-connect-and-jetpack-glanc.md (section 3–4)",
+]
+after = [1]
+hitl = true
+risk = "high"
+refine = true

@@ -1,0 +1,52 @@
+# Draft stories for E03: Today Home Screen & Basic All-Metric Display
+# Table order is build order. `id` is permanent, never reused.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Render Today Home screen, 3-surface shell, theme hook, and raw detail sheets"
+description = "Consuming E01.2's synced health_cache.db and repositories, build the Today / Explore / You Compose root shell (plus theme and routine-target hooks for E10, canonical deep-link URIs for E06/E08, and basic workout detail destination), 3-slot HorizontalPager carousel with Edit (N) persistence in app_state.db, Today's Track spine, and raw tap-to-open detail sheets."
+verify = "Compose tests verify Today / Explore / You navigation and Stage 1 placeholders, 4 fallback seeds plus Light/Dark/AMOLED theme hook, 3 DESIGN.md display rules, Edit (N) persistence via explicit app_state.db migration, Today's Track spine + routine-target contract, zero derived scores, and deep-link URI resolution for Today's Track and basic workout detail."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-07", "E03-REQ-10"]
+okrs = []
+invariants = ["INV-1", "INV-3", "INV-4"]
+context = [
+  "_bmad-output/design-direction-local-health-connect/DESIGN.md",
+  "_bmad-output/design-direction-local-health-connect/design-direction-local-health-connect.md",
+  "_bmad-output/design-direction-local-health-connect/design-direction-local-health-connect.html",
+  "_bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md",
+]
+references = [
+  "design — _bmad-output/design-direction-local-health-connect/DESIGN.md (Brand & Style, Colors, Components)",
+  "design — _bmad-output/design-direction-local-health-connect/design-direction-local-health-connect.md (Comp and inspiration dissection)",
+  "mockup — _bmad-output/design-direction-local-health-connect/design-direction-local-health-connect.html",
+  "architecture — _bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md (AD-2, AD-3, AD-4)",
+]
+after = ["1.2"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Inspect all granted Health Connect metrics and complete Stage 1 dogfooding"
+description = "Inside E03.1's Explore tab placeholder, deliver the basic all-metric viewer grouped by Health Connect category with source provenance from health_cache.db and grant affordances for denied permissions. The author dogfoods Stage 1 on real Samsung One UI Health Connect data and records qualitative feedback."
+verify = "Every granted synced record type renders with source app/device attribution, denied types display a grant button without blocking granted metrics, and the author records Stage 1 qualitative observations."
+covers = ["E03-REQ-08", "E03-REQ-09", "E03-REQ-11"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-4"]
+context = [
+  "_bmad-output/design-direction-local-health-connect/DESIGN.md",
+  "_bmad-output/health-connect-data-catalog.md",
+  "_bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md",
+]
+references = [
+  "design — _bmad-output/design-direction-local-health-connect/DESIGN.md (Brand & Style, Typography)",
+  "companion — _bmad-output/health-connect-data-catalog.md (section 1–9)",
+  "architecture — _bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md (AD-3, Consistency conventions)",
+]
+after = [1]
+hitl = true
+risk = "medium"
+refine = true

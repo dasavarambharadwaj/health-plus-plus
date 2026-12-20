@@ -1,0 +1,347 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "e8065ee40cc281c7d308d4c2cddfbaf1",
+    "entities": [
+      {
+        "tableName": "record_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`record_id` TEXT NOT NULL, `type_code` INTEGER NOT NULL, `data_origin_package` TEXT NOT NULL, `recording_method` INTEGER NOT NULL, `device_manufacturer` TEXT, `device_model` TEXT, `device_type` INTEGER, `start_time_epoch_ms` INTEGER NOT NULL, `end_time_epoch_ms` INTEGER NOT NULL, `start_zone_offset_seconds` INTEGER, `end_zone_offset_seconds` INTEGER, `last_modified_epoch_ms` INTEGER NOT NULL, `payload_version` INTEGER NOT NULL, `payload_json` TEXT NOT NULL, PRIMARY KEY(`record_id`))",
+        "fields": [
+          {
+            "fieldPath": "recordId",
+            "columnName": "record_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "typeCode",
+            "columnName": "type_code",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dataOriginPackage",
+            "columnName": "data_origin_package",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordingMethod",
+            "columnName": "recording_method",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceManufacturer",
+            "columnName": "device_manufacturer",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deviceModel",
+            "columnName": "device_model",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deviceType",
+            "columnName": "device_type",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "startTimeEpochMs",
+            "columnName": "start_time_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endTimeEpochMs",
+            "columnName": "end_time_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startZoneOffsetSeconds",
+            "columnName": "start_zone_offset_seconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endZoneOffsetSeconds",
+            "columnName": "end_zone_offset_seconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastModifiedEpochMs",
+            "columnName": "last_modified_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadVersion",
+            "columnName": "payload_version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadJson",
+            "columnName": "payload_json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "record_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_record_entries_type_start",
+            "unique": false,
+            "columnNames": [
+              "type_code",
+              "start_time_epoch_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_record_entries_type_start` ON `${TABLE_NAME}` (`type_code`, `start_time_epoch_ms`)"
+          },
+          {
+            "name": "idx_record_entries_time_span",
+            "unique": false,
+            "columnNames": [
+              "start_time_epoch_ms",
+              "end_time_epoch_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_record_entries_time_span` ON `${TABLE_NAME}` (`start_time_epoch_ms`, `end_time_epoch_ms`)"
+          },
+          {
+            "name": "idx_record_entries_origin",
+            "unique": false,
+            "columnNames": [
+              "data_origin_package"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_record_entries_origin` ON `${TABLE_NAME}` (`data_origin_package`)"
+          }
+        ]
+      },
+      {
+        "tableName": "type_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`type_code` INTEGER NOT NULL, `permission_area` TEXT NOT NULL, `backfilled_from_epoch_ms` INTEGER, `last_sync_epoch_ms` INTEGER, `record_count` INTEGER NOT NULL, `last_error_code` TEXT, PRIMARY KEY(`type_code`))",
+        "fields": [
+          {
+            "fieldPath": "typeCode",
+            "columnName": "type_code",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "permissionArea",
+            "columnName": "permission_area",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "backfilledFromEpochMs",
+            "columnName": "backfilled_from_epoch_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastSyncEpochMs",
+            "columnName": "last_sync_epoch_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "recordCount",
+            "columnName": "record_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastErrorCode",
+            "columnName": "last_error_code",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "type_code"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_type_state_permission_area",
+            "unique": false,
+            "columnNames": [
+              "permission_area"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_type_state_permission_area` ON `${TABLE_NAME}` (`permission_area`)"
+          }
+        ]
+      },
+      {
+        "tableName": "change_tokens",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`permission_area` TEXT NOT NULL, `token` TEXT NOT NULL, `acquired_epoch_ms` INTEGER NOT NULL, `last_used_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`permission_area`))",
+        "fields": [
+          {
+            "fieldPath": "permissionArea",
+            "columnName": "permission_area",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "token",
+            "columnName": "token",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "acquiredEpochMs",
+            "columnName": "acquired_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUsedEpochMs",
+            "columnName": "last_used_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "permission_area"
+          ]
+        }
+      },
+      {
+        "tableName": "aggregate_buckets",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bucket_key` TEXT NOT NULL, `metric_type` TEXT NOT NULL, `local_date` TEXT NOT NULL, `value_json` TEXT NOT NULL, `computed_epoch_ms` INTEGER NOT NULL, `expires_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`bucket_key`))",
+        "fields": [
+          {
+            "fieldPath": "bucketKey",
+            "columnName": "bucket_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "metricType",
+            "columnName": "metric_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localDate",
+            "columnName": "local_date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valueJson",
+            "columnName": "value_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "computedEpochMs",
+            "columnName": "computed_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresEpochMs",
+            "columnName": "expires_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "bucket_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_aggregate_buckets_metric_date",
+            "unique": false,
+            "columnNames": [
+              "metric_type",
+              "local_date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_aggregate_buckets_metric_date` ON `${TABLE_NAME}` (`metric_type`, `local_date`)"
+          }
+        ]
+      },
+      {
+        "tableName": "heart_rate_minutes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`epoch_minute` INTEGER NOT NULL, `data_origin_package` TEXT NOT NULL, `min_bpm` INTEGER NOT NULL, `max_bpm` INTEGER NOT NULL, `avg_bpm` REAL NOT NULL, `sample_count` INTEGER NOT NULL, PRIMARY KEY(`epoch_minute`, `data_origin_package`))",
+        "fields": [
+          {
+            "fieldPath": "epochMinute",
+            "columnName": "epoch_minute",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dataOriginPackage",
+            "columnName": "data_origin_package",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "minBpm",
+            "columnName": "min_bpm",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxBpm",
+            "columnName": "max_bpm",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "avgBpm",
+            "columnName": "avg_bpm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sampleCount",
+            "columnName": "sample_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "epoch_minute",
+            "data_origin_package"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_heart_rate_minutes_epoch",
+            "unique": false,
+            "columnNames": [
+              "epoch_minute"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_heart_rate_minutes_epoch` ON `${TABLE_NAME}` (`epoch_minute`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e8065ee40cc281c7d308d4c2cddfbaf1')"
+    ]
+  }
+}

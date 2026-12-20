@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technical Research Briefing: Android Health Connect &amp; Jetpack Glance</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --text: #0f172a;
+    --muted: #475569;
+    --border: #e2e8f0;
+    --accent: #0f766e;
+    --accent-soft: #ccfbf1;
+    --verified-bg: #dcfce7;
+    --verified-fg: #166534;
+    --unverified-bg: #fef3c7;
+    --unverified-fg: #92400e;
+    --unverified-border: #f59e0b;
+    --medium-bg: #e0f2fe;
+    --medium-fg: #075985;
+    --stale-bg: #fee2e2;
+    --stale-fg: #991b1b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #2dd4bf;
+      --accent-soft: #134e4a;
+      --verified-bg: #064e3b;
+      --verified-fg: #a7f3d0;
+      --unverified-bg: #451a03;
+      --unverified-fg: #fde68a;
+      --unverified-border: #d97706;
+      --medium-bg: #0c4a6e;
+      --medium-fg: #bae6fd;
+      --stale-bg: #450a0a;
+      --stale-fg: #fecaca;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 18px 64px; }
+  header {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  h1 { margin: 0 0 10px; font-size: 1.75rem; line-height: 1.25; }
+  .meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--muted); }
+  .meta span {
+    background: var(--surface-2);
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+  }
+  .layout { display: grid; grid-template-columns: 230px 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  nav.toc {
+    position: sticky;
+    top: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    font-size: 14px;
+  }
+  nav.toc h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; color: var(--muted); }
+  nav.toc a { display: block; padding: 5px 0; color: var(--text); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px;
+    margin-bottom: 18px;
+  }
+  .exec { border-left: 5px solid var(--accent); }
+  h2 { margin-top: 0; font-size: 1.25rem; }
+  h3 { margin-bottom: 6px; font-size: 1.03rem; }
+  ul { padding-left: 20px; }
+  li { margin-bottom: 8px; }
+  a.cite {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+    padding: 0 2px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 999px;
+    vertical-align: middle;
+    margin-left: 4px;
+  }
+  .badge-verified { background: var(--verified-bg); color: var(--verified-fg); }
+  .badge-unverified { background: var(--unverified-bg); color: var(--unverified-fg); border: 1px solid var(--unverified-border); }
+  .badge-medium { background: var(--medium-bg); color: var(--medium-fg); }
+  .badge-stale { background: var(--stale-bg); color: var(--stale-fg); }
+  table.sources, table.staleness {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-top: 12px;
+  }
+  table.sources th, table.sources td, table.staleness th, table.staleness td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  table.sources th, table.staleness th { background: var(--surface-2); }
+  details summary { cursor: pointer; font-weight: 700; font-size: 1.1rem; }
+  code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">BMad Deep Recon · Technical Research</div>
+    <h1>Android Health Connect &amp; Jetpack Glance (100% Local App)</h1>
+    <p><strong>Decision:</strong> Verify Health Connect API, permission, sideloading, and Jetpack Glance widget constraints before UX design (Sally) and Architecture (Winston) for a 100% local Android app.</p>
+    <div class="meta">
+      <span>Type: Technical (Explore)</span>
+      <span>Date: 2026-12-19</span>
+      <span>Preset: Standard (depth 2)</span>
+      <span>Validation: Normal</span>
+      <span>Claims: 6 verified · 7 unverified</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toc">
+      <h2>Contents</h2>
+      <a href="#exec">1. Executive Summary</a>
+      <a href="#dim1">2. SDK &amp; Maturity</a>
+      <a href="#dim2">3. Permissions &amp; Sideloading</a>
+      <a href="#dim3">4. Widgets &amp; Local Sync</a>
+      <a href="#cross">5. Cross-Dimension Insights</a>
+      <a href="#recs">6. Recommendations</a>
+      <a href="#open">7. Open Questions</a>
+      <a href="#sources">8. Source Appendix</a>
+      <a href="#stale">9. Staleness Map</a>
+    </nav>
+
+    <main>
+      <section id="exec" class="card exec">
+        <h2>1. Executive Summary</h2>
+        <p><strong>Verdict: Proceed with a 100% local native Kotlin Android app (<code>Jetpack Compose</code> + <code>Jetpack Glance</code> + <code>Room</code> + <code>WorkManager</code>), distributed via GitHub Releases + Obtainium—with three mandatory design guardrails.</strong></p>
+        <ul>
+          <li><strong>Local stack is mature and server-free:</strong> <code>connect-client:1.1.0</code> supports 50+ data types, background reads, &gt;30-day history, and incremental <code>Changes</code> sync <span class="badge badge-verified">verified</span> <a class="cite" href="#src-1">[1]</a><a class="cite" href="#src-9">[9]</a><a class="cite" href="#src-11">[11]</a>. Android 14+ includes Health Connect inside the OS (<code>minSdk 26</code> for client SDK) <span class="badge badge-verified">verified</span> <a class="cite" href="#src-2">[2]</a>.</li>
+          <li><strong>Obtainium / GitHub sideloading catch (2026–2027):</strong> Google's <em>Android Developer Verification</em> (pilot enforcement Sept 30, 2026; global in 2027+) blocks unverified non-Play APKs by default unless you register your package + signing key ($25 or free Limited Distribution tier for ~20–50 devices) or users complete Developer Options + a 24-hour "Advanced Flow" <span class="badge badge-unverified">unverified</span> <a class="cite" href="#src-17">[17]</a><a class="cite" href="#src-18">[18]</a>.</li>
+          <li><strong>Widgets must be snapshot-driven and bitmap-lean:</strong> Glance <code>1.2.0</code> <span class="badge badge-verified">verified</span> <a class="cite" href="#src-6">[6]</a> compiles to <code>RemoteViews</code> with a ~45s <code>SessionWorker</code> window <span class="badge badge-medium">medium</span> <span class="badge badge-unverified">unverified</span> <a class="cite" href="#src-25">[25]</a> and bitmap memory caps—requiring one-shot Room snapshot reads, <code>WorkManager</code> calling <code>.updateAll()</code>, <code>SizeMode.Responsive</code>, and Vico <code>v3.4.0</code> (<code>compose-glance</code>) <span class="badge badge-verified">verified</span> <a class="cite" href="#src-20">[20]</a><a class="cite" href="#src-21">[21]</a><a class="cite" href="#src-24">[24]</a><a class="cite" href="#src-28">[28]</a>.</li>
+        </ul>
+      </section>
+
+      <section id="dim1" class="card">
+        <h2>2. Dimension 1: Landscape &amp; SDK Maturity</h2>
+        <ul>
+          <li><code>androidx.health.connect:connect-client</code>: <code>1.1.0</code> stable (released 2025-10-08), <code>1.2.0-alpha06</code> (2026-08-26), <code>connect-testing:1.0.0-alpha04</code>; requires <code>compileSdk = 36</code> and AGP <code>8.9.1+</code> <span class="badge badge-verified">verified</span> <a class="cite" href="#src-1">[1]</a><a class="cite" href="#src-2">[2]</a><a class="cite" href="#src-3">[3]</a>.</li>
+          <li><code>androidx.glance:glance-appwidget</code> &amp; <code>glance-material3</code>: <code>1.2.0</code> stable (2026-08-26), <code>1.3.0-alpha02</code> (2026-07-01) <span class="badge badge-verified">verified</span> <a class="cite" href="#src-6">[6]</a><a class="cite" href="#src-7">[7]</a>.</li>
+          <li>OS Support: Built-in OS module on Android 14+; standalone Play Store APK on Android 9–13; SDK <code>minSdk 26</code> <span class="badge badge-verified">verified</span> <a class="cite" href="#src-2">[2]</a>.</li>
+          <li>Runtime capability probing via <code>HealthConnectFeatures.getFeatureStatus()</code> covers background reads, skin temperature, planned exercise, mindfulness, activity intensity, and experimental FHIR medical records <a class="cite" href="#src-4">[4]</a><a class="cite" href="#src-5">[5]</a>.</li>
+        </ul>
+      </section>
+
+      <section id="dim2" class="card">
+        <h2>3. Dimension 2: Permissions, Limits &amp; Sideloading Reality</h2>
+        <ul>
+          <li><strong>Background &amp; Historical Reads:</strong> <code>READ_HEALTH_DATA_IN_BACKGROUND</code> <span class="badge badge-unverified">unverified</span> <a class="cite" href="#src-8">[8]</a> and <code>READ_HEALTH_DATA_HISTORY</code> <span class="badge badge-verified">verified</span> <a class="cite" href="#src-9">[9]</a><a class="cite" href="#src-10">[10]</a> require manifest declarations + runtime feature checks. Without history permission, reads are capped at 30 days prior to grant (and reset on uninstall) <a class="cite" href="#src-9">[9]</a>.</li>
+          <li><strong><code>Changes</code> API &amp; Quotas:</strong> Tokens expire after 30 days <span class="badge badge-verified">verified</span> <a class="cite" href="#src-11">[11]</a>; pagination uses <code>hasMore</code> / <code>nextChangesToken</code> <a class="cite" href="#src-12">[12]</a>; <code>DeletionChange</code> returns only <code>recordId</code> without record type <a class="cite" href="#src-23">[23]</a>. Rate limits are stricter in background <span class="badge badge-unverified">unverified</span> <a class="cite" href="#src-13">[13]</a>.</li>
+          <li><strong>Manifest Rules:</strong> Must declare <code>&lt;queries&gt;</code> for <code>com.google.android.apps.healthdata</code>, exported <code>ACTION_SHOW_PERMISSIONS_RATIONALE</code> (Android &le;13), and exported <code>VIEW_PERMISSION_USAGE</code> + <code>HEALTH_PERMISSIONS</code> alias (Android 14+) <span class="badge badge-unverified">unverified</span> <a class="cite" href="#src-15">[15]</a>.</li>
+          <li><strong>Sideloading &amp; Developer Verification:</strong> Android 15 ECM / Restricted Settings restricts sensitive system privileges for untrusted installers (direct ECM gating of Health Connect permissions unconfirmed) <span class="badge badge-medium">medium</span> <a class="cite" href="#src-16">[16]</a>; custom ROM/multi-profile quirks <a class="cite" href="#src-14">[14]</a> and Android &le;13 post-install stale registration <a class="cite" href="#src-19">[19]</a> can silently break dialogs. Android Developer Verification (Sept 30, 2026 pilot; 2027+ global) requires registering package+key ($25 or free 20–50 device tier) or a 24-hour Developer Options Advanced Flow <span class="badge badge-unverified">unverified</span> <a class="cite" href="#src-17">[17]</a><a class="cite" href="#src-18">[18]</a>.</li>
+        </ul>
+      </section>
+
+      <section id="dim3" class="card">
+        <h2>4. Dimension 3: Local Sync &amp; Jetpack Glance Architecture</h2>
+        <ul>
+          <li><strong>Glance Constraints:</strong> Compiles to <code>RemoteViews</code> (no Compose <code>Canvas</code>, animations, or custom fonts); bitmap memory caps throw <code>IllegalArgumentException</code> on modern Android; prefer <code>SizeMode.Responsive</code> <span class="badge badge-medium">medium</span> <a class="cite" href="#src-20">[20]</a>. Use <code>GlanceTheme</code> and <code>WorkManager</code> (15m floor) calling <code>updateAll()</code> <a class="cite" href="#src-21">[21]</a>, and keep <code>ActionCallback</code> brief (~10s receiver) <a class="cite" href="#src-22">[22]</a>.</li>
+          <li><strong><code>SessionWorker</code> &amp; Room:</strong> <code>provideGlance()</code> has a ~45s active window after <code>provideContent</code> <span class="badge badge-medium">medium</span> <span class="badge badge-unverified">unverified</span> <a class="cite" href="#src-25">[25]</a>; run one-shot Room snapshot reads before <code>provideContent</code> and call <code>.updateAll()</code> after sync <a class="cite" href="#src-24">[24]</a>.</li>
+          <li><strong>Generated Previews &amp; OEM Resilience:</strong> Use Android 15 <code>providePreview</code> / <code>setWidgetPreviews</code> (~2/hr cap) <a class="cite" href="#src-26">[26]</a> with XML <code>previewLayout</code> fallbacks <a class="cite" href="#src-27">[27]</a>; guard against OEM battery killers (Samsung, Xiaomi, OnePlus, Huawei) <span class="badge badge-unverified">unverified</span> <a class="cite" href="#src-29">[29]</a>.</li>
+          <li><strong>Charting:</strong> Vico <code>v3.4.0</code> (<code>compose-glance</code>: <code>CartesianChartImage</code>, <code>PieChartImage</code>) renders static widget bitmaps alongside rich Compose charts in-app <span class="badge badge-verified">verified</span> <a class="cite" href="#src-28">[28]</a>.</li>
+        </ul>
+      </section>
+
+      <section id="cross" class="card">
+        <h2>5. Cross-Dimension Insights</h2>
+        <ul>
+          <li><strong>Zero-server meets distribution reality:</strong> Removing cloud servers avoids CASA audits, yet Android Developer Verification (2026–2027) still requires signing-key registration for seamless Obtainium installs <a class="cite" href="#src-17">[17]</a><a class="cite" href="#src-18">[18]</a>.</li>
+          <li><strong>Widgets mandate a Room cache:</strong> The ~45s <code>SessionWorker</code> window + background read quotas forbid direct Health Connect queries from widgets; Room + per-type <code>Changes</code> tokens are mandatory <a class="cite" href="#src-11">[11]</a><a class="cite" href="#src-13">[13]</a><a class="cite" href="#src-24">[24]</a><a class="cite" href="#src-25">[25]</a>.</li>
+        </ul>
+      </section>
+
+      <section id="recs" class="card">
+        <h2>6. Recommendations</h2>
+        <ul>
+          <li><strong>UX Spine (Sally):</strong> Lock <code>SizeMode.Responsive</code> widget breakpoints (2x1, 2x2, 4x2, 4x3) using <code>GlanceTheme</code> and static chart visuals (high confidence on <code>GlanceTheme</code>/Vico <a class="cite" href="#src-21">[21]</a><a class="cite" href="#src-28">[28]</a>; medium on <code>SizeMode.Responsive</code> <a class="cite" href="#src-20">[20]</a>). Build grouped permission + battery-exemption onboarding (high primary-doc confidence on manifest <a class="cite" href="#src-15">[15]</a>, <code>unverified</code> on Obtainium; high on OEM killers <a class="cite" href="#src-29">[29]</a>, <code>unverified</code>; medium on ECM <a class="cite" href="#src-16">[16]</a>).</li>
+          <li><strong>Architecture Spine (Winston):</strong> Kotlin + Compose + Material 3 + Glance <code>1.2.0</code> + <code>connect-client:1.1.0</code> + Room + <code>WorkManager</code> + Vico <code>3.4.0</code> (verified <a class="cite" href="#src-1">[1]</a><a class="cite" href="#src-2">[2]</a><a class="cite" href="#src-6">[6]</a><a class="cite" href="#src-28">[28]</a>); snapshot-based <code>provideGlance()</code> + per-type <code>Changes</code> tokens (<a class="cite" href="#src-11">[11]</a><a class="cite" href="#src-24">[24]</a>; medium on <code>SessionWorker</code> ~45s timing <a class="cite" href="#src-25">[25]</a>, <code>unverified</code>); include Developer Verification signing-key registration in GitHub/Obtainium release plan (high primary-doc confidence <a class="cite" href="#src-17">[17]</a>, <code>unverified</code>).</li>
+        </ul>
+      </section>
+
+      <section id="open" class="card">
+        <h2>7. Open Questions</h2>
+        <ul>
+          <li>Empirical Obtainium APK smoke test on your physical Android 15/16/17 device for <code>READ_HEALTH_DATA_IN_BACKGROUND</code> / <code>READ_HEALTH_DATA_HISTORY</code>.</li>
+          <li>Empirical background rate-limit headroom for 15-minute <code>WorkManager</code> polling.</li>
+          <li>Latest Maven patch versions post-August 2026 before writing <code>build.gradle.kts</code>.</li>
+        </ul>
+      </section>
+
+      <section id="sources" class="card">
+        <details open>
+          <summary>8. Source Appendix (29 Cited Sources)</summary>
+          <div style="overflow-x:auto;">
+            <table class="sources">
+              <thead><tr><th>Ref</th><th>Claim / Finding Supported</th><th>Publisher</th><th>Pub Date</th><th>Accessed</th><th>Confidence</th></tr></thead>
+              <tbody><tr id="src-1"><td>[1]</td><td>`connect-client` `1.1.0` stable, `1.2.0-alpha06`, `connect-testing:1.0.0-alpha04`</td><td><a href="https://developer.android.com/jetpack/androidx/releases/health-connect" target="_blank" rel="noopener">Android Developers</a></td><td>2026-08-26</td><td>2026-12-19</td><td>high</td></tr><tr id="src-2"><td>[2]</td><td>Health Connect OS matrix (Android 14+ built-in vs 9–13 APK), `minSdk 26`, `compileSdk 36`, AGP `8.9.1+`</td><td><a href="https://developer.android.com/health-and-fitness/guides/health-connect/get-started" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-3"><td>[3]</td><td>Independent `1.1.0` (`2025-10-08`) &amp; `1.2.0-alpha06` (`2026-08-26`) release confirmation</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQECQRNFsCENGdsUvk6HZTkVwZ0CHj7JXeUa6XPes-cZXCD7COZ7WW31P8_11LHynkZAt1OwZAdK1xxDjSP_rxTx99bOPGmYiB10va4iaIM6iqR4kCaemE21VgxmImwh1yZpUIx9XHyt6-ONDVwcYQe1I2YWDusg967v1r4-_Eg=" target="_blank" rel="noopener">MVN Repository / Android Blog</a></td><td>2025-10-08</td><td>2026-12-19</td><td>high</td></tr><tr id="src-4"><td>[4]</td><td>`HealthConnectFeatures.getFeatureStatus()` capability flags</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGdJAH5h0ipOYyREkgMRQuZBLg_tKYEqzZtMtc43HVCSjKKqxdqyF8hVgKvg5u5aSAUL_XKcpFn7FUrEXNLhil4vJA0-ZYT3yYehqTlOvlA8l6xlaG-G287H2oRcqsRPl_f_rzQC66_l2lgBqXUtFO9_j9U6ZWNF521OZFNA8D558ujO2H0uA_XE-ja" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-5"><td>[5]</td><td>Experimental Personal Health Records (FHIR R4/R4B)</td><td><a href="https://developer.android.com/health-and-fitness/guides/medical-records/data-format" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-6"><td>[6]</td><td>Jetpack Glance `1.2.0` stable (`2026-08-26`) &amp; `1.3.0-alpha02`</td><td><a href="https://developer.android.com/jetpack/androidx/releases/glance" target="_blank" rel="noopener">Android Developers</a></td><td>2026-08-26</td><td>2026-12-19</td><td>high</td></tr><tr id="src-7"><td>[7]</td><td>Independent Glance `1.2.0` &amp; `1.3.0-alpha02` (`2026-07-01`) confirmation</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFAz30NQg0dKdzLMYN1PRYtj9EG9z8dCSCjfmvw5f5VLIM8GyrN7hCerK2G1iOC8ZHEWpsWh8gwP2XmTHJ24eqEs6mRhwfFDxQXZmMjoMfqBKwbYaT0n15TK6OKlnulXwDi0ZtQjFAdIWoly-dYWZNgpjSuEHrh3Hv5JUPNgWbtdScp" target="_blank" rel="noopener">MVN Repository</a></td><td>2026-08-26</td><td>2026-12-19</td><td>high</td></tr><tr id="src-8"><td>[8]</td><td>`READ_HEALTH_DATA_IN_BACKGROUND` manifest &amp; runtime feature check</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEKpdZHQ6D2FZRM4aPA0lohtM_a3toxjoALv8XTvhAaDXiO4K_FgijRB94L01T5Iv5MjNnF2-GXvGUf1PcPOHGNOTq3CVPCmKxpLQkX3DHIVMIpuaii9xgHMxoD6yYc6MQYAHmR0ZJaOi9W4A==" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-9"><td>[9]</td><td>30-day default read restriction, uninstall reset, `READ_HEALTH_DATA_HISTORY`</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQG0Wxu3ynNL6-USQoicVy3XcHtdRQpfcR36ihcIH6OSH7nKW0-8tQiLbUJo_iK6ppOBr3Pxp4biRqjCbdLEoBvl8xYj6v3IddBTlmjAaosBriTSAXkonBXos0GIKY4OIsBxm1knM0ra8CPAbtyr6a0DoOhrHW5Mw0OTGKJ5cMyl" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-10"><td>[10]</td><td>`Additional access &gt; Access past data` settings &amp; `FEATURE_READ_HEALTH_DATA_HISTORY` check</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGmOdtqISdg3HTyxrEUxZeZ78qjcqix0d_hExZWGd2_AwikAi-d9f9YPWqD4_qXtKDAyAIoBcmkkvQ6XlYYvZbaFcr-33qsIYkJjos8QeeKYgWAW3fKG1COKSJPcwhdYhE3SKUZpsE3GlKfpA==" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-11"><td>[11]</td><td>`Changes` token 30-day expiry &amp; fallback time-range `readRecords`</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFbMISLdxuJYsvr9VBQtBgFLCy-0ZKXiY0MvglJRkOB7ZhKWog34InOoqxNmI6U7aXVXdM97xUEqSFfGRRhBwXIW5Cw98KoTyVfEEa-uj4oKte8rILiJen-B2HKrS27bIVagQgD_Nd7yQOLqxJ7mO4tsOfD3zrN1uCd3I24f4C8" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-12"><td>[12]</td><td>`getChanges` pagination (`hasMore`, `nextChangesToken`) &amp; `1.2.0-alpha06` soft `pageSize`</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFW1OwFld27yR-_WZMfhZN_smxT4gB1MkM51QaYCPpoebfSfLMEQFPs-6z69QbFH4L0f9dDfCmni3ymeSVLZiBWowj3FKqRETo6Sxzs_HkO2yAowbxJKKbaDpV_TeJdlgEovucQci10DB7gbVvibuHgGGc2tALsDmrJVDE-" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-13"><td>[13]</td><td>Dynamic periodic/daily quotas, stricter background rate limits</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFcdXka1O8j68d1BI9yGlCDCX4mjQSu0fVFD2updZfMCSTNU8ARR8MhB19yHgg4dByibQa1hLCpeG65ekJs-81ME9GcAQTXTWSj3qiaXK_ARCZrat0zcuycaboO3kynfHnzyF7vPuCXXcMrFrw08We_maN9lywhDi8LmOpGtN25w1qFjg==" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-14"><td>[14]</td><td>Custom ROM / secondary profile silent consent failure</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQF6zaSYRxMwnhHPWarOjne4IJjI48JNjkjLlfY0NY8GXwB0UKjz1Tn50L2k4sXe-taGggNuu6mOEMZvPmhME66TQ8jm8AYMZEK7hMUFeg0TKUOuTCWpumEHKSL1yxV2MNcWlJQx4QplZ3hx0XAhICRAPhBK-0uAEfVzpsAiMHvmvsUiiFrbNQU8QzxVA635S17lp4b8iQ==" target="_blank" rel="noopener">GrapheneOS Forum</a></td><td>unknown</td><td>2026-12-19</td><td>medium</td></tr><tr id="src-15"><td>[15]</td><td>Required `&lt;queries&gt;`, `ACTION_SHOW_PERMISSIONS_RATIONALE`, `VIEW_PERMISSION_USAGE`</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGti6v4aio_eZ-LjcloYt6_rOWoa5KO71HdmiWNa_zZgTwiaQ91kA52X7Dlkl8UvspNzVDoPirk5_dLbOV36ziFlyRNTk4wb8KakE730zreiJgRwhFiuswzRfWvSnIvGof7paCSCy51RdZQvYVzEp5JVtVUuBZffaYPbyP3-aPoGjQ=" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-16"><td>[16]</td><td>Android 15 Enhanced Confirmation Mode (Restricted Settings) &amp; recovery flow</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGle2-7Y1cr_SmExub7AxMhnkVmWaFc3ak3XoLP-AgHz_Xo8ny6oiuHAJbLwAVVAYh-pA8egQkwWn6gOk6pVyz3I5iWYxOatzVtw43XkfChWIP9E2kDXcI8ywin0TmiouUSCXF8tIYajzJDvrsNB0w5jpOnRrtXyKjbHjpW7A6L99a1RYQ=" target="_blank" rel="noopener">Android Authority</a></td><td>unknown</td><td>2026-12-19</td><td>medium</td></tr><tr id="src-17"><td>[17]</td><td>Android Developer Verification ($25 / free Limited Distribution tier, Sept 30 2026 pilot rollout)</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGt8bWhiSyaFxkX5dqGy9lJ1Ac85oqzs5igUMcmCrLP2vaYEJxXOFuhdIvtqKCjBOGaQ7uIVtztdKkt0v1GviRUTQH4Z4pudFDkdUYDbm_SDDfpeAvmcU_IHGN2P3n9PoW2L14WKa0ptHBk" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-18"><td>[18]</td><td>Unverified APK &quot;Advanced Flow&quot; (Developer Options + 24h delay; ADB unaffected)</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFNTgjTfPz9c3OeTywW14ob2MHQ5MQPczLWnqOaZyM46HSglOj5wxQ04jF9sM1PoHeo_y1cDByPpumqKx9wgsXA0k8vXDnMJbaQ5TeXN95jcau987hQXCnDB9-FrptSiLpT9dZyJSXsO-YnyCzKm8K7YGcELeJr-247YwIfSad-z3IXnvXGmk45Iks=" target="_blank" rel="noopener">Android Developers Blog</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-19"><td>[19]</td><td>Android 13 post-install stale package-manager registration quirk</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQE1D9tkwLxHzK29JyD6mKang5Rax8UAlKITzCy4AkHC1eniCukyDddgmJvX-wUq9lmQ48s9FHFv0mYcfZtZKEbbJnSAAKmMXS1Rs9OTXmzqWUfo3Hxel-FfeXtLOFCB5hGAd_C2LaJi" target="_blank" rel="noopener">GitHub</a></td><td>unknown</td><td>2026-12-19</td><td>medium</td></tr><tr id="src-20"><td>[20]</td><td>Glance `RemoteViews` limits, bitmap `IllegalArgumentException`, `SizeMode.Responsive` vs `Exact`</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFlICcA_HVLnYpE4ZAcnwPYAYa4hCqcFMal38FmC_ssKHS7ficvzWJ8YfPqE3kBOmZTQ7J8t6QPr55WfVTd4Ikpg9Wp50UWrPK-xGaE0EOEmryej2cJT8f20aCAgV7oVJbDT5zbut5x0SRf51aV6Y8H2zSmvwplhPhb8jfFmeKi" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>medium</td></tr><tr id="src-21"><td>[21]</td><td>`GlanceTheme` dynamic colors, `updatePeriodMillis` 30m vs `WorkManager` 15m + `updateAll()`</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHz8J6OKIbUZ3hEkNwAr7E75lLPY-YgHtV-avZn6FTTarY0XfS8IH9dQ93iggg6sQ4bp8jr1rl8Xpx5jtOZKpc0lUackBHix1-LT3NVQBylXi9uAR_MLpyabajmyxGJqCPdiJUvyQg9-lB-DgsFrR_T9GVsoABpyGyCnnihWR4=" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-22"><td>[22]</td><td>`ActionCallback` `BroadcastReceiver` execution and ~10s timeout guidance</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFkPYsBLhARXBxj7yuN9_50sGoSbhrIAIXU98P48n0mYxY8bMc0f1No1xIKhc0CWvN4uBRBETSieubKiV_id1TiX8sQRNnzKgcRTDMTSwHkTCqdBOn5UTtJ0xGLUhQtFRkb6TO8vws8JTNdAcpmMkZJ3bQo_nxzhuL7OOw8qPY=" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-23"><td>[23]</td><td>`DeletionChange` returns only `recordId` without record type</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEXr0NUmMVNCjKvuoKuFtDCKvZc7T0eDfkiHDmt0BC-toH0fBZbOFCmGmquLXTkF8hwpp05IErG7itl8nM4rCnAH0IU2mgUGTHOcSlwSofFTzjBSxEOa8fE4hc1EshQ1XB0eh-Y18Sqcmm6yQ==" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-24"><td>[24]</td><td>`provideGlance` snapshot reads + `.updateAll()` vs Room `Flow`</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHVENBclOcO7w4Z8Cw5ps6sEVvUSCbgOxafIIp4McIrxSl5qzizmC9u7x3ifvmIPnIzRD0NUC6IwUtnQkDXCtAfqzzLmfgMtfIb2OGTLHQDa31Asf2aWjBRVB6V16jhsbI6YMYz4LhwkiT5q8RTXC1cEQ8MmojqoWmaoEsPXQmvuQ==" target="_blank" rel="noopener">ProAndroidDev</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-25"><td>[25]</td><td>`SessionWorker` 10-min pre-content &amp; ~45s active session window</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFY2aK041IPNe6AqEh2luzTPbS20tLWPSC6ByyL7RKboUSi6We-ClUoQ-W7EmKWIk5cc8JdnB7wcohVXEixyLZZ0W_1kJKNo24XJ0vDtY6p_RRKL1_2XiAzMK0IQQ6bCvJ2qveJXnxNrp5IHjJPUBwz9QbdVhWzSxY8rxIT-8SLbf3p8X4wVv-CmNz5vn26RolM2o5DqHcAgqBR" target="_blank" rel="noopener">Composables</a></td><td>unknown</td><td>2026-12-19</td><td>medium</td></tr><tr id="src-26"><td>[26]</td><td>Android 15 `providePreview` / `setWidgetPreviews` (~2/hr OS rate limit)</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGXI7PkcKWYoydUD2A-dUXf8W4tuou3vrs1TUqSAJjbfhiq6YdulonaFjODsssUvTw1YJVsh6aIl3806LHRoV4E-WtDldbEJ1L7SeeaOCJFmi6HqgSWKaBAgmNvZx6_0OcSxUU6JZasjVjEeZfktj7IawntOQ5EtVWXWtabeyaBpw==" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-27"><td>[27]</td><td>`android:previewLayout` (Android 12–14) &amp; `android:previewImage` (≤11) fallbacks</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEDOMp6zkyV6btmunRaStzW3kFp5NEW8bb5QviD9gPzQTCldhG-sQdqySqogsJ-vkBOjcH4luHMi81gz8zFaA4WoA0p4lARtQjSzFKR_qkjiUue08xekM2141bOy0YBV4b83E6fEA3S-icVHQoUZ7pCHc7R5p92iZs=" target="_blank" rel="noopener">Android Developers</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-28"><td>[28]</td><td>Vico `v3.4.0` `compose-glance` (`CartesianChartImage`, `PieChartImage`)</td><td><a href="https://github.com/patrykandpatrick/vico/releases" target="_blank" rel="noopener">GitHub (patrykandpatrick/vico)</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr><tr id="src-29"><td>[29]</td><td>OEM battery savers (Samsung, Xiaomi, OnePlus, Huawei) killing `WorkManager` widgets</td><td><a href="https://dontkillmyapp.com/" target="_blank" rel="noopener">Don&#x27;t Kill My App</a></td><td>unknown</td><td>2026-12-19</td><td>high</td></tr></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section id="stale" class="card">
+        <h2>9. Staleness Map</h2>
+        <p>Earliest re-check: <strong>2026-09-26</strong> <span class="badge badge-stale">stale &mdash; re-check before Gradle setup</span></p>
+        <table class="staleness">
+          <thead><tr><th>Claim Group</th><th>Class</th><th>Recheck Date</th></tr></thead>
+          <tbody>
+            <tr><td><code>connect-client:1.1.0</code> / <code>1.2.0-alpha06</code></td><td>versions/compatibility (1 mo)</td><td>2026-09-26 <span class="badge badge-stale">stale</span></td></tr>
+            <tr><td><code>glance-appwidget:1.2.0</code> / <code>1.3.0-alpha02</code></td><td>versions/compatibility (1 mo)</td><td>2026-09-26 <span class="badge badge-stale">stale</span></td></tr>
+            <tr><td>Health Connect OS matrix &amp; <code>minSdk 26</code></td><td>versions/compatibility (1 mo)</td><td>2027-01-19</td></tr>
+            <tr><td>Vico <code>3.4.0</code> <code>compose-glance</code></td><td>ecosystem (6 mo)</td><td>2027-06-19</td></tr>
+            <tr><td>Android Developer Verification rollout</td><td>permissions/policy (12 mo)</td><td>2027-09-30</td></tr>
+            <tr><td>Permissions, 30d history, Changes &amp; rate limits</td><td>permissions/policy &amp; limits (12 mo)</td><td>2027-12-19</td></tr>
+            <tr><td>Glance <code>RemoteViews</code>, <code>SessionWorker</code>, OEM killers</td><td>patterns/architecture (24 mo)</td><td>2028-12-19</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,91 @@
+# Agreed epics for Local Health Connect App & Widgets, in build order (`E01` -> `E03` -> `E02` -> `E04`–`E10`).
+# Table order is build order. `id` matches E01..E10 and is permanent.
+
+[[epic]]
+id = 1
+slug = "epic-health-connect-sync-and-obtainium"
+title = "Health Connect Sync Engine & Obtainium Release"
+description = "A user installs the signed APK via Obtainium on a real phone, grants Health Connect permissions (on the alpha SDK including ActivityIntensityRecord), and inspects synced local Room records, exposing WorkManager sync triggers, provenance, and permission state for downstream surfaces."
+covers = ["CAP-1"]
+okrs = []
+
+[[epic]]
+id = 3
+slug = "epic-today-home-and-basic-metrics"
+title = "Today Home Screen & Basic All-Metric Display"
+description = "A user sees raw Health Connect metrics (no derived scores until E02) in the locked Today Home screen and basic all-metric viewer on the Today / Explore / You Compose shell, exposing Today's Track state, deep-link routes, theme hooks, and routine target hooks."
+covers = ["CAP-3"]
+okrs = []
+after = [{ epic = 1, needs = "synced local Room Health Connect records and granted permissions" }]
+
+[[epic]]
+id = 2
+slug = "epic-evidence-based-insight-engine"
+title = "Evidence-Based Metric & Insight Research Engine"
+description = "Every derived metric or insight carries a verified calculation rule and open institutional citation ready for Glance widgets and Explore screens."
+covers = ["CAP-2"]
+okrs = []
+after = [{ epic = 1, needs = "real-phone Health Connect data validation" }]
+
+[[epic]]
+id = 4
+slug = "epic-core-activity-glance-widgets"
+title = "Core Activity & Daily Goal Glance Widgets"
+description = "Responsive Material You Glance activity widgets update reliably via shared WorkManager Room snapshot and off-screen bitmap infrastructure without exceeding RemoteViews limits."
+covers = ["CAP-4"]
+okrs = []
+after = [{ epic = 1, needs = "Room snapshot sync and WorkManager triggers" }, { epic = 2, needs = "goal and intensity calculation rules with citations" }]
+
+[[epic]]
+id = 5
+slug = "epic-sleep-recovery-glance-widgets"
+title = "Sleep & Recovery Glance Widgets"
+description = "Morning sleep and recovery Glance widgets render clear overnight insights with graceful fallback when sleep or HRV permissions are absent."
+covers = ["CAP-4"]
+okrs = []
+after = [{ epic = 1, needs = "Room snapshot sync and WorkManager triggers" }, { epic = 2, needs = "sleep and recovery baseline rules with citations" }, { epic = 4, needs = "shared Glance snapshot coordinator, GlanceTheme, and bitmap helpers" }]
+
+[[epic]]
+id = 6
+slug = "epic-workouts-timeline-glance-widgets"
+title = "Workouts, Timeline & Quick-Glance Widgets"
+description = "Users glance at upcoming or recent workouts, weekly load, and Today's Track progress on their launcher and tap straight into E03's basic workout or Today's Track view (later enhanced by E08)."
+covers = ["CAP-4"]
+okrs = []
+after = [{ epic = 1, needs = "Room snapshot sync and WorkManager triggers" }, { epic = 2, needs = "weekly load and workout insight rules with citations" }, { epic = 3, needs = "Today's Track timeline state and deep-link routes" }, { epic = 4, needs = "shared Glance snapshot coordinator, GlanceTheme, and bitmap helpers" }]
+
+[[epic]]
+id = 7
+slug = "epic-explore-sleep-recovery-cardio"
+title = "Explore — Sleep, Recovery & Cardio Insights"
+description = "Progressive Explore views own the shared Explore shell and reusable citation or baseline components, surfacing sleep, HRV, resting HR, skin temperature, SpO2, respiratory rate, and VO2 Max insights upfront."
+covers = ["CAP-2", "CAP-5"]
+okrs = []
+after = [{ epic = 1, needs = "synced sleep, HRV, heart rate, and respiratory Room records" }, { epic = 2, needs = "baseline synthesis rules and open institutional citations" }, { epic = 3, needs = "Compose root Today / Explore / You navigation shell and theme wrapper" }]
+
+[[epic]]
+id = 8
+slug = "epic-explore-workouts-routes-planned"
+title = "Explore — Workouts, Routes & Planned Training"
+description = "A Fitbit Air user inspects any workout's route, splits, HR or intensity zones, and upcoming planned sessions cleanly on-device across 61 exercise types, upgrading workout deep-links."
+covers = ["CAP-5"]
+okrs = []
+after = [{ epic = 1, needs = "synced exercise session, route, and planned workout Room records" }, { epic = 2, needs = "intensity zone and training load citations" }, { epic = 3, needs = "Compose root Today / Explore / You navigation shell and theme wrapper" }, { epic = 7, needs = "shared Explore shell and reusable citation or baseline UI components" }]
+
+[[epic]]
+id = 9
+slug = "epic-explore-body-vitals-health-vault"
+title = "Explore — Body, Clinical Vitals & Optional Health Vault"
+description = "Every remaining Health Connect record type across body composition, clinical vitals, and opt-in cycle, nutrition, or FHIR categories (adding FHIR storage/sync in E09) is inspectable without cluttering default views."
+covers = ["CAP-5"]
+okrs = []
+after = [{ epic = 1, needs = "synced body and clinical vitals Room records (E09 adds optional FHIR storage and sync)" }, { epic = 2, needs = "cited reference ranges and non-diagnostic framing rules" }, { epic = 3, needs = "Compose root Today / Explore / You navigation shell and theme wrapper" }, { epic = 7, needs = "shared Explore shell and reusable citation or baseline UI components" }]
+
+[[epic]]
+id = 10
+slug = "epic-you-hub-sources-routines-export"
+title = "You Hub — Sources, Routines, Themes & Local Export"
+description = "A user audits app and device provenance, manages permissions, configures local routine targets and themes, and exports their local cache without network access."
+covers = ["CAP-6"]
+okrs = []
+after = [{ epic = 1, needs = "Room provenance metadata and Health Connect permission state" }, { epic = 3, needs = "Today's Track local routine consumer contract and Theme preference hook" }]

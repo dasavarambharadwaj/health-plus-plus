@@ -1,0 +1,167 @@
+package io.github.dasavarambharadwaj.healthplusplus.healthdata.repository
+
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketDao
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HeartRateMinuteDao
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RecordEntryDao
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.TypeStateDao
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+data class CachedRecordRow(
+    val recordId: String,
+    val typeCode: Int,
+    val dataOriginPackage: String,
+    val recordingMethod: Int,
+    val deviceManufacturer: String?,
+    val deviceModel: String?,
+    val deviceType: Int?,
+    val startTimeEpochMs: Long,
+    val endTimeEpochMs: Long,
+    val startZoneOffsetSeconds: Int?,
+    val endZoneOffsetSeconds: Int?,
+    val lastModifiedEpochMs: Long,
+    val payloadVersion: Int,
+    val payloadJson: String,
+)
+
+data class CachedTypeState(
+    val typeCode: Int,
+    val permissionArea: String,
+    val backfilledFromEpochMs: Long?,
+    val lastSyncEpochMs: Long?,
+    val recordCount: Int,
+    val lastErrorCode: String?,
+)
+
+data class CachedAggregateBucket(
+    val bucketKey: String,
+    val metricType: String,
+    val localDate: String,
+    val valueJson: String,
+    val computedEpochMs: Long,
+    val expiresEpochMs: Long,
+)
+
+data class CachedHeartRateMinute(
+    val epochMinute: Long,
+    val dataOriginPackage: String,
+    val minBpm: Int,
+    val maxBpm: Int,
+    val avgBpm: Double,
+    val sampleCount: Int,
+)
+
+/**
+ * Strict read-only repository over `health_cache.db` for UI, widgets, and downstream epics
+ * (`INV-2`, `E01-REQ-16`). Cache writes belong exclusively to the S2 sync engine.
+ */
+interface HealthCacheRepository {
+    fun observeRecordCount(typeCode: RecordTypeCode): Flow<Int>
+
+    suspend fun getRecordCount(typeCode: RecordTypeCode): Int
+
+    suspend fun getRecordsInRange(
+        typeCode: RecordTypeCode,
+        startEpochMs: Long,
+        endEpochMs: Long,
+    ): List<CachedRecordRow>
+
+    suspend fun getTypeStates(): List<CachedTypeState>
+
+    suspend fun getAggregateBucket(metricType: String, localDate: String): CachedAggregateBucket?
+
+    suspend fun getHeartRateMinutes(startMinute: Long, endMinute: Long): List<CachedHeartRateMinute>
+}
+
+class RoomHealthCacheRepository(
+    private val recordEntryDao: RecordEntryDao,
+    private val typeStateDao: TypeStateDao,
+    private val aggregateBucketDao: AggregateBucketDao,
+    private val heartRateMinuteDao: HeartRateMinuteDao,
+    private val dispatchers: DispatcherProvider,
+) : HealthCacheRepository {
+
+    override fun observeRecordCount(typeCode: RecordTypeCode): Flow<Int> =
+        recordEntryDao.observeCountByType(typeCode.code)
+
+    override suspend fun getRecordCount(typeCode: RecordTypeCode): Int =
+        withContext(dispatchers.io) {
+            recordEntryDao.countByType(typeCode.code)
+        }
+
+    override suspend fun getRecordsInRange(
+        typeCode: RecordTypeCode,
+        startEpochMs: Long,
+        endEpochMs: Long,
+    ): List<CachedRecordRow> = withContext(dispatchers.io) {
+        recordEntryDao.findByTypeInRange(
+            typeCode = typeCode.code,
+            startEpochMs = startEpochMs,
+            endEpochMs = endEpochMs,
+        ).map { entity ->
+            CachedRecordRow(
+                recordId = entity.recordId,
+                typeCode = entity.typeCode,
+                dataOriginPackage = entity.dataOriginPackage,
+                recordingMethod = entity.recordingMethod,
+                deviceManufacturer = entity.deviceManufacturer,
+                deviceModel = entity.deviceModel,
+                deviceType = entity.deviceType,
+                startTimeEpochMs = entity.startTimeEpochMs,
+                endTimeEpochMs = entity.endTimeEpochMs,
+                startZoneOffsetSeconds = entity.startZoneOffsetSeconds,
+                endZoneOffsetSeconds = entity.endZoneOffsetSeconds,
+                lastModifiedEpochMs = entity.lastModifiedEpochMs,
+                payloadVersion = entity.payloadVersion,
+                payloadJson = entity.payloadJson,
+            )
+        }
+    }
+
+    override suspend fun getTypeStates(): List<CachedTypeState> = withContext(dispatchers.io) {
+        typeStateDao.getAll().map { entity ->
+            CachedTypeState(
+                typeCode = entity.typeCode,
+                permissionArea = entity.permissionArea,
+                backfilledFromEpochMs = entity.backfilledFromEpochMs,
+                lastSyncEpochMs = entity.lastSyncEpochMs,
+                recordCount = entity.recordCount,
+                lastErrorCode = entity.lastErrorCode,
+            )
+        }
+    }
+
+    override suspend fun getAggregateBucket(
+        metricType: String,
+        localDate: String,
+    ): CachedAggregateBucket? = withContext(dispatchers.io) {
+        aggregateBucketDao.find(metricType, localDate)?.let { entity ->
+            CachedAggregateBucket(
+                bucketKey = entity.bucketKey,
+                metricType = entity.metricType,
+                localDate = entity.localDate,
+                valueJson = entity.valueJson,
+                computedEpochMs = entity.computedEpochMs,
+                expiresEpochMs = entity.expiresEpochMs,
+            )
+        }
+    }
+
+    override suspend fun getHeartRateMinutes(
+        startMinute: Long,
+        endMinute: Long,
+    ): List<CachedHeartRateMinute> = withContext(dispatchers.io) {
+        heartRateMinuteDao.findInRange(startMinute, endMinute).map { entity ->
+            CachedHeartRateMinute(
+                epochMinute = entity.epochMinute,
+                dataOriginPackage = entity.dataOriginPackage,
+                minBpm = entity.minBpm,
+                maxBpm = entity.maxBpm,
+                avgBpm = entity.avgBpm,
+                sampleCount = entity.sampleCount,
+            )
+        }
+    }
+}

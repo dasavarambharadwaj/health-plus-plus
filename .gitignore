@@ -1,0 +1,27 @@
+# Gradle / Android Studio
+.gradle/
+.kotlin/
+build/
+*/build/
+*/*/build/
+.idea/
+*.iml
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.log
+
+# Signing keys & secrets (never commit)
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Keep exported Room schemas tracked
+!core/healthdata/schemas/
+!core/healthdata/schemas/**

@@ -1,0 +1,258 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "3865788c795a3e715d7d4247fc6d13ca",
+    "entities": [
+      {
+        "tableName": "user_settings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`setting_key` TEXT NOT NULL, `setting_value` TEXT NOT NULL, `updated_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`setting_key`))",
+        "fields": [
+          {
+            "fieldPath": "settingKey",
+            "columnName": "setting_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "settingValue",
+            "columnName": "setting_value",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedEpochMs",
+            "columnName": "updated_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "setting_key"
+          ]
+        }
+      },
+      {
+        "tableName": "pinned_slots",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slot_index` INTEGER NOT NULL, `metric_key` TEXT NOT NULL, `page_index` INTEGER NOT NULL, `updated_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`slot_index`))",
+        "fields": [
+          {
+            "fieldPath": "slotIndex",
+            "columnName": "slot_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "metricKey",
+            "columnName": "metric_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pageIndex",
+            "columnName": "page_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedEpochMs",
+            "columnName": "updated_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slot_index"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_pinned_slots_page_slot",
+            "unique": false,
+            "columnNames": [
+              "page_index",
+              "slot_index"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_pinned_slots_page_slot` ON `${TABLE_NAME}` (`page_index`, `slot_index`)"
+          }
+        ]
+      },
+      {
+        "tableName": "routine_targets",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`target_id` TEXT NOT NULL, `metric_key` TEXT NOT NULL, `label` TEXT NOT NULL, `target_value` REAL NOT NULL, `unit` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `updated_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`target_id`))",
+        "fields": [
+          {
+            "fieldPath": "targetId",
+            "columnName": "target_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "metricKey",
+            "columnName": "metric_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetValue",
+            "columnName": "target_value",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unit",
+            "columnName": "unit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedEpochMs",
+            "columnName": "updated_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "target_id"
+          ]
+        }
+      },
+      {
+        "tableName": "insight_outputs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`output_key` TEXT NOT NULL, `rule_id` TEXT NOT NULL, `period_date` TEXT NOT NULL, `serialized_payload` TEXT NOT NULL, `citation_ids_csv` TEXT NOT NULL, `computed_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`output_key`))",
+        "fields": [
+          {
+            "fieldPath": "outputKey",
+            "columnName": "output_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ruleId",
+            "columnName": "rule_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "periodDate",
+            "columnName": "period_date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serializedPayload",
+            "columnName": "serialized_payload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "citationIdsCsv",
+            "columnName": "citation_ids_csv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "computedEpochMs",
+            "columnName": "computed_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "output_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_insight_outputs_rule_date",
+            "unique": false,
+            "columnNames": [
+              "rule_id",
+              "period_date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_insight_outputs_rule_date` ON `${TABLE_NAME}` (`rule_id`, `period_date`)"
+          }
+        ]
+      },
+      {
+        "tableName": "permission_snapshot",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`permission_name` TEXT NOT NULL, `permission_group` TEXT NOT NULL, `state` TEXT NOT NULL, `is_special_access` INTEGER NOT NULL, `updated_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`permission_name`))",
+        "fields": [
+          {
+            "fieldPath": "permissionName",
+            "columnName": "permission_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "permissionGroup",
+            "columnName": "permission_group",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isSpecialAccess",
+            "columnName": "is_special_access",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedEpochMs",
+            "columnName": "updated_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "permission_name"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_permission_snapshot_group",
+            "unique": false,
+            "columnNames": [
+              "permission_group"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_permission_snapshot_group` ON `${TABLE_NAME}` (`permission_group`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3865788c795a3e715d7d4247fc6d13ca')"
+    ]
+  }
+}
