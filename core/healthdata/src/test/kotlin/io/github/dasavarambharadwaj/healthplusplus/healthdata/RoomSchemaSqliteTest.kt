@@ -2,6 +2,7 @@ package io.github.dasavarambharadwaj.healthplusplus.healthdata
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.MIGRATION_1_2
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -87,16 +88,16 @@ class RoomSchemaSqliteTest {
     }
 
     @Test
-    fun bothDatabasesExportSeparateVersion1SchemasAndRunOnRealSqlite() {
+    fun bothDatabasesExportSeparateSchemasAndRunOnRealSqlite() {
         val cacheSchema = loadSchema(
             "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HealthCacheDatabase/1.json",
         )
         val stateSchema = loadSchema(
-            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/1.json",
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/2.json",
         )
 
         assertEquals(1, cacheSchema.database.version)
-        assertEquals(1, stateSchema.database.version)
+        assertEquals(2, stateSchema.database.version)
 
         val cacheTables = cacheSchema.database.entities.map(EntityDef::tableName).toSet()
         val stateTables = stateSchema.database.entities.map(EntityDef::tableName).toSet()
@@ -236,6 +237,171 @@ class RoomSchemaSqliteTest {
                 stmt.close()
             }
             assertEquals("true", value)
+        }
+    }
+
+    @Test
+    fun stateSchemaV1MigratesToV2PreservingAllRowsOnRealSqlite() {
+        val stateV1 = loadSchema(
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/1.json",
+        )
+        val stateV2 = loadSchema(
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/2.json",
+        )
+        assertEquals(1, stateV1.database.version)
+        assertEquals(2, stateV2.database.version)
+
+        val expectedColumnInfo = mutableMapOf<String, List<ColumnInfo>>()
+        loadIntoInMemorySqlite(stateV2) { conn ->
+            for (entity in stateV2.database.entities) {
+                expectedColumnInfo[entity.tableName] = readColumnInfo(conn, entity.tableName)
+            }
+        }
+        assertTrue(
+            "v2 routine_targets must expose nullable scheduled_minute_of_day",
+            expectedColumnInfo.getValue("routine_targets").any {
+                it.name == "scheduled_minute_of_day" && it.type == "INTEGER" && it.notNull == 0
+            },
+        )
+
+        loadIntoInMemorySqlite(stateV1) { conn ->
+            conn.execSQL(
+                "INSERT INTO user_settings (setting_key, setting_value, updated_epoch_ms) " +
+                    "VALUES ('onboarding_completed', 'true', 100)",
+            )
+            conn.execSQL(
+                "INSERT INTO pinned_slots (slot_index, metric_key, page_index, updated_epoch_ms) " +
+                    "VALUES (0, 'steps', 0, 100), (1, 'sleep', 0, 101), (2, 'burn', 0, 102)",
+            )
+            conn.execSQL(
+                "INSERT INTO routine_targets (target_id, metric_key, label, target_value, unit, enabled, updated_epoch_ms) " +
+                    "VALUES ('rt-walk', 'steps', 'Morning walk', 7500.0, 'count', 1, 110)",
+            )
+            conn.execSQL(
+                "INSERT INTO insight_outputs (output_key, rule_id, period_date, serialized_payload, citation_ids_csv, computed_epoch_ms) " +
+                    "VALUES ('out-1', 'rule-1', '2026-12-19', '{\"value\":1}', 'cite-a,cite-b', 120)",
+            )
+            conn.execSQL(
+                "INSERT INTO permission_snapshot (permission_name, permission_group, state, is_special_access, updated_epoch_ms) " +
+                    "VALUES ('android.permission.health.READ_STEPS', 'ACTIVITY_AND_WORKOUTS', 'GRANTED', 0, 130)",
+            )
+
+            MIGRATION_1_2.migrate(conn)
+
+            for (entity in stateV2.database.entities) {
+                assertEquals(
+                    "Migrated schema columns differ from app_state.db v2 for ${entity.tableName}",
+                    expectedColumnInfo.getValue(entity.tableName),
+                    readColumnInfo(conn, entity.tableName),
+                )
+            }
+
+            assertEquals(
+                "true",
+                querySingleText(conn, "SELECT setting_value FROM user_settings WHERE setting_key = 'onboarding_completed'"),
+            )
+            assertEquals(
+                listOf("steps", "sleep", "burn"),
+                queryAllText(conn, "SELECT metric_key FROM pinned_slots ORDER BY slot_index"),
+            )
+            val routineStmt = conn.prepare(
+                "SELECT metric_key, label, target_value, unit, enabled, scheduled_minute_of_day " +
+                    "FROM routine_targets WHERE target_id = 'rt-walk'",
+            )
+            try {
+                assertTrue(routineStmt.step())
+                assertEquals("steps", routineStmt.getText(0))
+                assertEquals("Morning walk", routineStmt.getText(1))
+                assertEquals(7500.0, routineStmt.getDouble(2), 0.0001)
+                assertEquals("count", routineStmt.getText(3))
+                assertEquals(1L, routineStmt.getLong(4))
+                assertTrue(
+                    "Existing v1 routine_targets rows must keep NULL scheduled_minute_of_day after migration",
+                    routineStmt.isNull(5),
+                )
+            } finally {
+                routineStmt.close()
+            }
+            assertEquals(
+                "cite-a,cite-b|rule-1",
+                querySingleText(
+                    conn,
+                    "SELECT citation_ids_csv || '|' || rule_id FROM insight_outputs WHERE output_key = 'out-1'",
+                ),
+            )
+            assertEquals(
+                listOf("GRANTED"),
+                queryAllText(
+                    conn,
+                    "SELECT state FROM permission_snapshot " +
+                        "WHERE permission_name = 'android.permission.health.READ_STEPS'",
+                ),
+            )
+
+            conn.execSQL(
+                "UPDATE routine_targets SET scheduled_minute_of_day = 420 WHERE target_id = 'rt-walk'",
+            )
+            val scheduledStmt = conn.prepare(
+                "SELECT scheduled_minute_of_day FROM routine_targets WHERE target_id = 'rt-walk'",
+            )
+            try {
+                assertTrue(scheduledStmt.step())
+                assertEquals(420L, scheduledStmt.getLong(0))
+            } finally {
+                scheduledStmt.close()
+            }
+        }
+    }
+
+    private data class ColumnInfo(
+        val name: String,
+        val type: String,
+        val notNull: Int,
+        val defaultValue: String?,
+        val primaryKey: Int,
+    )
+
+    private fun readColumnInfo(
+        conn: androidx.sqlite.SQLiteConnection,
+        tableName: String,
+    ): List<ColumnInfo> {
+        val stmt = conn.prepare("PRAGMA table_info($tableName)")
+        return try {
+            buildList {
+                while (stmt.step()) {
+                    add(
+                        ColumnInfo(
+                            name = stmt.getText(1),
+                            type = stmt.getText(2),
+                            notNull = stmt.getLong(3).toInt(),
+                            defaultValue = if (stmt.isNull(4)) null else stmt.getText(4),
+                            primaryKey = stmt.getLong(5).toInt(),
+                        ),
+                    )
+                }
+            }
+        } finally {
+            stmt.close()
+        }
+    }
+
+    private fun querySingleText(conn: androidx.sqlite.SQLiteConnection, sql: String): String? {
+        val stmt = conn.prepare(sql)
+        return try {
+            if (stmt.step()) stmt.getText(0) else null
+        } finally {
+            stmt.close()
+        }
+    }
+
+    private fun queryAllText(conn: androidx.sqlite.SQLiteConnection, sql: String): List<String> {
+        val stmt = conn.prepare(sql)
+        return try {
+            buildList {
+                while (stmt.step()) add(stmt.getText(0))
+            }
+        } finally {
+            stmt.close()
         }
     }
 

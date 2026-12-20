@@ -60,6 +60,8 @@ data class RoutineTargetEntity(
     val enabled: Int = 1,
     @ColumnInfo(name = "updated_epoch_ms")
     val updatedEpochMs: Long,
+    @ColumnInfo(name = "scheduled_minute_of_day")
+    val scheduledMinuteOfDay: Int? = null,
 )
 
 /**

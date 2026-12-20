@@ -48,7 +48,11 @@ interface RoutineTargetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun replace(target: RoutineTargetEntity)
 
-    @Query("SELECT * FROM routine_targets WHERE enabled = 1 ORDER BY target_id ASC")
+    @Query(
+        "SELECT * FROM routine_targets WHERE enabled = 1 " +
+            "ORDER BY CASE WHEN scheduled_minute_of_day IS NULL THEN 1 ELSE 0 END, " +
+            "scheduled_minute_of_day ASC, target_id ASC",
+    )
     fun observeEnabled(): Flow<List<RoutineTargetEntity>>
 }
 

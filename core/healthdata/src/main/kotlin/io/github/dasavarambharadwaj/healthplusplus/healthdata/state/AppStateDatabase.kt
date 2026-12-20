@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.execSQL
 
 /**
  * App-owned local state database (`app_state.db`, `AD-3`, `E01-REQ-06b`).
@@ -19,7 +23,7 @@ import androidx.room.RoomDatabase
         InsightOutputEntity::class,
         PermissionSnapshotEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppStateDatabase : RoomDatabase() {
@@ -34,9 +38,26 @@ abstract class AppStateDatabase : RoomDatabase() {
     }
 }
 
+const val MIGRATION_1_2_SQL: String =
+    "ALTER TABLE routine_targets ADD COLUMN scheduled_minute_of_day INTEGER"
+
+/**
+ * Explicit non-destructive `app_state.db` v1 -> v2 migration adding nullable
+ * `routine_targets.scheduled_minute_of_day` using SQLite <=3.22-safe DDL.
+ */
+val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(MIGRATION_1_2_SQL)
+    }
+
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(MIGRATION_1_2_SQL)
+    }
+}
+
 fun buildAppStateDatabase(context: Context): AppStateDatabase =
     Room.databaseBuilder(
         context.applicationContext,
         AppStateDatabase::class.java,
         AppStateDatabase.DATABASE_NAME,
-    ).build()
+    ).addMigrations(MIGRATION_1_2).build()

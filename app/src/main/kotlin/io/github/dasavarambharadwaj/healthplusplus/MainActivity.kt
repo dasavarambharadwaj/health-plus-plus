@@ -10,17 +10,23 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import io.github.dasavarambharadwaj.healthplusplus.designsystem.theme.HealthPlusPlusTheme
 import io.github.dasavarambharadwaj.healthplusplus.diagnostics.SyncDiagnosticsScreen
 import io.github.dasavarambharadwaj.healthplusplus.diagnostics.SyncDiagnosticsViewModel
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemePreference
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncReason
+import io.github.dasavarambharadwaj.healthplusplus.navigation.HealthDeepLink
+import io.github.dasavarambharadwaj.healthplusplus.navigation.HealthDeepLinks
+import io.github.dasavarambharadwaj.healthplusplus.navigation.HealthNavHost
 import io.github.dasavarambharadwaj.healthplusplus.onboarding.BatteryOptimizationHelper
 import io.github.dasavarambharadwaj.healthplusplus.onboarding.OnboardingScreen
 import io.github.dasavarambharadwaj.healthplusplus.onboarding.OnboardingViewModel
+import io.github.dasavarambharadwaj.healthplusplus.theme.HealthPlusPlusThemeFromPreference
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -28,10 +34,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var viewModel: OnboardingViewModel
     private lateinit var diagnosticsViewModel: SyncDiagnosticsViewModel
     private lateinit var permissionLauncher: ActivityResultLauncher<Set<String>>
+    private var pendingDeepLink by mutableStateOf<HealthDeepLink?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as HealthPlusPlusApp).container
+        if (savedInstanceState == null) {
+            consumeInternalDeepLink(intent)
+        }
 
         val onboardingFactory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -73,16 +83,33 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            HealthPlusPlusTheme {
+            val themePreference by container.appStateRepository
+                .observeThemePreference()
+                .collectAsStateWithLifecycle(initialValue = StoredThemePreference())
+            HealthPlusPlusThemeFromPreference(preference = themePreference) {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 if (uiState.hasCompletedOnboarding) {
-                    val diagnosticsState by diagnosticsViewModel.uiState.collectAsStateWithLifecycle()
-                    SyncDiagnosticsScreen(
-                        state = diagnosticsState,
-                        onSyncNow = diagnosticsViewModel::syncNow,
-                        onRefresh = diagnosticsViewModel::refresh,
-                        onReopenOnboarding = viewModel::reopenOnboarding,
+                    HealthNavHost(
+                        healthCacheRepository = container.healthCacheRepository,
+                        permissionStateRepository = container.permissionStateRepository,
+                        appStateRepository = container.appStateRepository,
+                        syncChangeNotifier = container.syncChangeNotifier,
+                        dispatchers = container.dispatchers,
                         onOpenRationale = ::openRationaleActivity,
+                        onReopenOnboarding = viewModel::reopenOnboarding,
+                        diagnosticsContent = { onBack ->
+                            val diagnosticsState by diagnosticsViewModel.uiState.collectAsStateWithLifecycle()
+                            SyncDiagnosticsScreen(
+                                state = diagnosticsState,
+                                onSyncNow = diagnosticsViewModel::syncNow,
+                                onRefresh = diagnosticsViewModel::refresh,
+                                onReopenOnboarding = viewModel::reopenOnboarding,
+                                onOpenRationale = ::openRationaleActivity,
+                                onBack = onBack,
+                            )
+                        },
+                        internalDeepLink = pendingDeepLink,
+                        onInternalDeepLinkHandled = { pendingDeepLink = null },
                     )
                 } else {
                     OnboardingScreen(
@@ -120,6 +147,20 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeInternalDeepLink(intent)
+    }
+
+    private fun consumeInternalDeepLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val parsed = HealthDeepLinks.parse(intent.dataString)
+        if (parsed != null) {
+            pendingDeepLink = parsed
         }
     }
 

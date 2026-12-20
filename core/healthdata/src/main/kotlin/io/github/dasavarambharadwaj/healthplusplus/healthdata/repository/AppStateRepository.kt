@@ -10,7 +10,10 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.RoutineTarge
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.UserSettingDao
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.UserSettingEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 
 data class PinnedSlot(
@@ -26,6 +29,49 @@ data class RoutineTarget(
     val targetValue: Double,
     val unit: String,
     val enabled: Boolean,
+    val scheduledMinuteOfDay: Int? = null,
+)
+
+enum class StoredThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+    AMOLED,
+}
+
+enum class StoredThemeSeed {
+    SAGE,
+    OCEAN,
+    TERRACOTTA,
+    LILAC,
+}
+
+data class StoredThemePreference(
+    val mode: StoredThemeMode = StoredThemeMode.SYSTEM,
+    val seed: StoredThemeSeed = StoredThemeSeed.SAGE,
+    val useDynamicColor: Boolean = true,
+)
+
+/**
+ * Parses persisted theme strings, falling back to defaults for missing or unknown values
+ * (`E03-REQ-02`).
+ */
+fun parseStoredThemePreference(
+    mode: String?,
+    seed: String?,
+    useDynamicColor: String?,
+): StoredThemePreference = StoredThemePreference(
+    mode = mode?.trim()?.uppercase()?.let { raw ->
+        StoredThemeMode.entries.firstOrNull { it.name == raw }
+    } ?: StoredThemeMode.SYSTEM,
+    seed = seed?.trim()?.uppercase()?.let { raw ->
+        StoredThemeSeed.entries.firstOrNull { it.name == raw }
+    } ?: StoredThemeSeed.SAGE,
+    useDynamicColor = when (useDynamicColor?.trim()?.lowercase()) {
+        "true" -> true
+        "false" -> false
+        else -> true
+    },
 )
 
 data class StoredInsightOutput(
@@ -66,8 +112,15 @@ interface AppStateRepository {
 
     suspend fun saveInsightOutput(output: StoredInsightOutput)
 
+    fun observeThemePreference(): Flow<StoredThemePreference>
+
+    suspend fun setThemePreference(preference: StoredThemePreference, updatedEpochMs: Long)
+
     companion object {
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_THEME_SEED = "theme_seed"
+        const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
     }
 }
 
@@ -139,6 +192,7 @@ class RoomAppStateRepository(
                     targetValue = it.targetValue,
                     unit = it.unit,
                     enabled = it.enabled != 0,
+                    scheduledMinuteOfDay = it.scheduledMinuteOfDay,
                 )
             }
         }
@@ -154,6 +208,7 @@ class RoomAppStateRepository(
                     unit = target.unit,
                     enabled = if (target.enabled) 1 else 0,
                     updatedEpochMs = updatedEpochMs,
+                    scheduledMinuteOfDay = target.scheduledMinuteOfDay,
                 ),
             )
         }
@@ -188,4 +243,40 @@ class RoomAppStateRepository(
                 ),
             )
         }
+
+    override fun observeThemePreference(): Flow<StoredThemePreference> {
+        val modeFlow = observeSetting(AppStateRepository.KEY_THEME_MODE).onStart { emit(null) }
+        val seedFlow = observeSetting(AppStateRepository.KEY_THEME_SEED).onStart { emit(null) }
+        val dynamicFlow = observeSetting(AppStateRepository.KEY_USE_DYNAMIC_COLOR).onStart { emit(null) }
+        return combine(modeFlow, seedFlow, dynamicFlow) { mode, seed, useDynamic ->
+            parseStoredThemePreference(mode, seed, useDynamic)
+        }.distinctUntilChanged()
+    }
+
+    override suspend fun setThemePreference(
+        preference: StoredThemePreference,
+        updatedEpochMs: Long,
+    ) = withContext(dispatchers.io) {
+        userSettingDao.replace(
+            UserSettingEntity(
+                settingKey = AppStateRepository.KEY_THEME_MODE,
+                settingValue = preference.mode.name,
+                updatedEpochMs = updatedEpochMs,
+            ),
+        )
+        userSettingDao.replace(
+            UserSettingEntity(
+                settingKey = AppStateRepository.KEY_THEME_SEED,
+                settingValue = preference.seed.name,
+                updatedEpochMs = updatedEpochMs,
+            ),
+        )
+        userSettingDao.replace(
+            UserSettingEntity(
+                settingKey = AppStateRepository.KEY_USE_DYNAMIC_COLOR,
+                settingValue = preference.useDynamicColor.toString(),
+                updatedEpochMs = updatedEpochMs,
+            ),
+        )
+    }
 }

@@ -17,6 +17,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.Permiss
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PinnedSlot
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RoutineTarget
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemePreference
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredInsightOutput
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncReason
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncTrigger
@@ -257,6 +258,7 @@ class OnboardingViewModelTest {
         private val slots = MutableStateFlow<List<PinnedSlot>>(emptyList())
         private val targets = MutableStateFlow<List<RoutineTarget>>(emptyList())
         private val insights = MutableStateFlow<List<StoredInsightOutput>>(emptyList())
+        private val theme = MutableStateFlow(StoredThemePreference())
 
         override fun observeSetting(key: String): Flow<String?> = settings.map { it[key] }
         override suspend fun getSetting(key: String): String? = settings.value[key]
@@ -281,6 +283,13 @@ class OnboardingViewModelTest {
             insights.map { list -> list.filter { it.ruleId == ruleId } }
         override suspend fun saveInsightOutput(output: StoredInsightOutput) {
             insights.value = insights.value + output
+        }
+        override fun observeThemePreference(): Flow<StoredThemePreference> = theme
+        override suspend fun setThemePreference(
+            preference: StoredThemePreference,
+            updatedEpochMs: Long,
+        ) {
+            theme.value = preference
         }
     }
 

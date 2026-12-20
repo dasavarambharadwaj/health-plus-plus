@@ -83,6 +83,14 @@ interface HealthCacheRepository {
         endEpochMs: Long,
     ): List<CachedRecordRow>
 
+    suspend fun getOverlappingRecords(
+        typeCode: RecordTypeCode,
+        startEpochMs: Long,
+        endEpochMs: Long,
+    ): List<CachedRecordRow>
+
+    suspend fun getRecordById(recordId: String): CachedRecordRow?
+
     suspend fun getTypeStates(): List<CachedTypeState>
 
     fun observeTypeStates(): Flow<List<CachedTypeState>>
@@ -119,25 +127,25 @@ class RoomHealthCacheRepository(
             typeCode = typeCode.code,
             startEpochMs = startEpochMs,
             endEpochMs = endEpochMs,
-        ).map { entity ->
-            CachedRecordRow(
-                recordId = entity.recordId,
-                typeCode = entity.typeCode,
-                dataOriginPackage = entity.dataOriginPackage,
-                recordingMethod = entity.recordingMethod,
-                deviceManufacturer = entity.deviceManufacturer,
-                deviceModel = entity.deviceModel,
-                deviceType = entity.deviceType,
-                startTimeEpochMs = entity.startTimeEpochMs,
-                endTimeEpochMs = entity.endTimeEpochMs,
-                startZoneOffsetSeconds = entity.startZoneOffsetSeconds,
-                endZoneOffsetSeconds = entity.endZoneOffsetSeconds,
-                lastModifiedEpochMs = entity.lastModifiedEpochMs,
-                payloadVersion = entity.payloadVersion,
-                payloadJson = entity.payloadJson,
-            )
-        }
+        ).map { entity -> entity.toCachedRecordRow() }
     }
+
+    override suspend fun getOverlappingRecords(
+        typeCode: RecordTypeCode,
+        startEpochMs: Long,
+        endEpochMs: Long,
+    ): List<CachedRecordRow> = withContext(dispatchers.io) {
+        recordEntryDao.findOverlappingByType(
+            typeCode = typeCode.code,
+            startEpochMs = startEpochMs,
+            endEpochMs = endEpochMs,
+        ).map { entity -> entity.toCachedRecordRow() }
+    }
+
+    override suspend fun getRecordById(recordId: String): CachedRecordRow? =
+        withContext(dispatchers.io) {
+            recordEntryDao.findByIds(listOf(recordId)).firstOrNull()?.toCachedRecordRow()
+        }
 
     override suspend fun getTypeStates(): List<CachedTypeState> = withContext(dispatchers.io) {
         typeStateDao.getAll().map { entity ->
@@ -213,3 +221,21 @@ class RoomHealthCacheRepository(
         }
     }
 }
+
+private fun io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RecordEntryEntity.toCachedRecordRow(): CachedRecordRow =
+    CachedRecordRow(
+        recordId = recordId,
+        typeCode = typeCode,
+        dataOriginPackage = dataOriginPackage,
+        recordingMethod = recordingMethod,
+        deviceManufacturer = deviceManufacturer,
+        deviceModel = deviceModel,
+        deviceType = deviceType,
+        startTimeEpochMs = startTimeEpochMs,
+        endTimeEpochMs = endTimeEpochMs,
+        startZoneOffsetSeconds = startZoneOffsetSeconds,
+        endZoneOffsetSeconds = endZoneOffsetSeconds,
+        lastModifiedEpochMs = lastModifiedEpochMs,
+        payloadVersion = payloadVersion,
+        payloadJson = payloadJson,
+    )

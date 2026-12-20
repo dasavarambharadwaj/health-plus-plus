@@ -1,0 +1,29 @@
+package io.github.dasavarambharadwaj.healthplusplus.navigation
+
+/**
+ * Plain string navigation routes (`R8`-safe, zero reflection/type-safe serialization routes)
+ * for the `Today / Explore / You` shell and basic destinations (`E03-REQ-01`, `E03-REQ-10`).
+ */
+object HealthRoutes {
+    const val TODAY = "today"
+    const val EXPLORE = "explore"
+    const val YOU = "you"
+    const val SYNC_DIAGNOSTICS = "sync_diagnostics"
+
+    const val ARG_RECORD_ID = "recordId"
+    const val WORKOUT_PATTERN = "workout/{$ARG_RECORD_ID}"
+    const val WORKOUT_DETAIL_PATTERN = WORKOUT_PATTERN
+
+    fun workout(recordId: String): String =
+        "workout/${HealthDeepLinks.encodePathSegment(recordId)}"
+
+    fun workoutDetail(recordId: String): String = workout(recordId)
+
+    fun decodeWorkoutArg(rawArg: String?): String? =
+        rawArg?.takeIf { it.isNotEmpty() }?.let(HealthDeepLinks::decodePathSegment)?.takeIf { it.isNotEmpty() }
+
+    fun routeFor(deepLink: HealthDeepLink): String = when (deepLink) {
+        HealthDeepLink.TodayTrack -> TODAY
+        is HealthDeepLink.WorkoutDetail -> workout(deepLink.recordId)
+    }
+}

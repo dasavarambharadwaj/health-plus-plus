@@ -203,6 +203,12 @@ class SyncDiagnosticsViewModelTest {
             startEpochMs: Long,
             endEpochMs: Long,
         ): List<CachedRecordRow> = emptyList()
+        override suspend fun getOverlappingRecords(
+            typeCode: RecordTypeCode,
+            startEpochMs: Long,
+            endEpochMs: Long,
+        ): List<CachedRecordRow> = emptyList()
+        override suspend fun getRecordById(recordId: String): CachedRecordRow? = null
         override suspend fun getTypeStates(): List<CachedTypeState> = stateFlow.value
         override fun observeTypeStates(): Flow<List<CachedTypeState>> = stateFlow
         override suspend fun getProvenanceSummaries(): List<ProvenanceSummary> = provenance
