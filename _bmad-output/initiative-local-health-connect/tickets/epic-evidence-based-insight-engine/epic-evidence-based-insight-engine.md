@@ -14,6 +14,7 @@ companions:
   - _bmad-output/health-connect-data-catalog.md
 after: [epic-health-connect-sync-and-obtainium]
 refined: true
+status: done
 risk: medium
 ---
 
