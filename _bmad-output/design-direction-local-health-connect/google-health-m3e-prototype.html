@@ -1,0 +1,1218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>health ++ — Google Health M3E Prototype (3×2 & 1×2 Fixed 6-Row Grid)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Page chrome */
+      --desk-bg: #0c0d0f;
+      --desk-panel: #17191c;
+      --desk-border: #2a2d32;
+      --desk-ink: #f1f3f4;
+      --desk-muted: #9aa0a6;
+
+      /* Phone Theme Tokens — Default: Google Health Exact M3E Dark */
+      --bg: #121315;
+      --surface: #222427;
+      --surface-empty: #1b1d20;
+      --surface-high: #2b2e33;
+      --ink: #e8eaed;
+      --ink-muted: #9aa0a6;
+      --ink-dim: #6f767e;
+      --pill-btn-bg: #1b3b5c;
+      --pill-btn-ink: #d2e7ff;
+      --add-badge-bg: #2a5699;
+      --add-badge-ink: #ffffff;
+      --nav-bg: #181a1d;
+      --nav-active-bg: #174974;
+      --nav-active-ink: #cfe6ff;
+      --divider: #2e3237;
+      --goal-met-bg: #173a24;
+      --goal-met-ink: #84df9d;
+      --chip-dark-bg: #16181a;
+
+      /* Category Accent Palettes (Google Health Exact) */
+      --teal-fill: #00736b;
+      --teal-track: #003e3a;
+      --teal-bright: #48e0cf;
+      --teal-muted: #206b65;
+      --teal-icon-bg: #004e49;
+
+      --amber-fill: #b88400;
+      --amber-track: #523b00;
+      --amber-bright: #f5b923;
+      --amber-icon-bg: #463200;
+
+      --purple-fill: #7d4cc4;
+      --purple-track: #3e2563;
+      --purple-bright: #b994f4;
+      --purple-icon-bg: #362056;
+
+      --blue-fill: #0d5a87;
+      --blue-track: #06314a;
+      --blue-bright: #6cc4f7;
+      --blue-icon-bg: #083956;
+
+      --green-icon: #67d67d;
+      --red-icon: #ef7474;
+
+      /* Exact Grid Geometry */
+      --gap: 9px;
+      --small-h: 62px;
+      --large-h: calc(var(--small-h) * 3 + var(--gap) * 2); /* 204px exact 3-row match */
+      --r-small: 18px;
+      --r-large: 26px;
+    }
+
+    /* Single-Hue M3E Dynamic Modes */
+    body[data-palette="sage"] {
+      --teal-fill: #35691e; --teal-track: #1f3b12; --teal-bright: #a7d379; --teal-muted: #4b7338; --teal-icon-bg: #244415;
+      --amber-fill: #3f7028; --amber-track: #233c17; --amber-bright: #b8e18e; --amber-icon-bg: #28471a;
+      --purple-fill: #4e7d36; --purple-track: #29411d; --purple-bright: #c5e8a3; --purple-icon-bg: #2f4b21;
+      --blue-fill: #2f5e1a; --blue-track: #1b360f; --blue-bright: #97c86b; --blue-icon-bg: #204012;
+      --pill-btn-bg: #27500b; --pill-btn-ink: #cbe7a2; --nav-active-bg: #27500b; --nav-active-ink: #cbe7a2;
+    }
+    body[data-palette="ocean"] {
+      --teal-fill: #1b658f; --teal-track: #0f3850; --teal-bright: #8cc5e8; --teal-muted: #2d6f96; --teal-icon-bg: #124360;
+      --amber-fill: #25719d; --amber-track: #143d55; --amber-bright: #a2d3f0; --amber-icon-bg: #184a68;
+      --purple-fill: #315f88; --purple-track: #1a334a; --purple-bright: #9ec0e0; --purple-icon-bg: #1f3f5b;
+      --blue-fill: #16567b; --blue-track: #0c3147; --blue-bright: #7cb9df; --blue-icon-bg: #103c56;
+      --pill-btn-bg: #0d4769; --pill-btn-ink: #c2dcf0; --nav-active-bg: #0d4769; --nav-active-ink: #c2dcf0;
+    }
+    body[data-palette="lilac"] {
+      --teal-fill: #694590; --teal-track: #38244e; --teal-bright: #d2b7eb; --teal-muted: #76549a; --teal-icon-bg: #442c5e;
+      --amber-fill: #7a52a3; --amber-track: #422b59; --amber-bright: #dec7f5; --amber-icon-bg: #4f356a;
+      --purple-fill: #5a3c7d; --purple-track: #312045; --purple-bright: #c5aae0; --purple-icon-bg: #3b2652;
+      --blue-fill: #62427f; --blue-track: #342344; --blue-bright: #ceb4e8; --blue-icon-bg: #412b55;
+      --pill-btn-bg: #4d2e6a; --pill-btn-ink: #dfccf0; --nav-active-bg: #4d2e6a; --nav-active-ink: #dfccf0;
+    }
+
+    body[data-mode="light"] {
+      --bg: #f5f6f8;
+      --surface: #e8eaee;
+      --surface-empty: #eef0f3;
+      --surface-high: #dfe2e8;
+      --ink: #171a1f;
+      --ink-muted: #5b626b;
+      --ink-dim: #7f8791;
+      --pill-btn-bg: #d3e5fb;
+      --pill-btn-ink: #0e355a;
+      --nav-bg: #eceef2;
+      --nav-active-bg: #cfe4ff;
+      --nav-active-ink: #0d3257;
+      --divider: #d3d7de;
+      --goal-met-bg: #cdebd5;
+      --goal-met-ink: #145328;
+      --chip-dark-bg: #dde1e7;
+
+      --teal-fill: #b4ece6; --teal-track: #d9f1ee; --teal-bright: #006a62; --teal-muted: #207972; --teal-icon-bg: #9fe1da;
+      --amber-fill: #f9dea0; --amber-track: #f3e9d2; --amber-bright: #8d6300; --amber-icon-bg: #f5cf77;
+      --purple-fill: #e1d0f9; --purple-track: #ece4f5; --purple-bright: #5e2fa3; --purple-icon-bg: #d2b9f5;
+      --blue-fill: #c6e4f7; --blue-track: #deedf6; --blue-bright: #0a527a; --blue-icon-bg: #afd8f2;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--desk-bg);
+      color: var(--desk-ink);
+      font-family: "Google Sans Flex", "Inter", system-ui, -apple-system, sans-serif;
+      padding: 20px 16px 40px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Controls Header (outside phone frame) */
+    .studio {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .studio-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--desk-border);
+      margin-bottom: 22px;
+    }
+    .studio-title h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .studio-title p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--desk-muted);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .ctrl-group {
+      display: flex;
+      background: var(--desk-panel);
+      border: 1px solid var(--desk-border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .ctrl-btn {
+      border: 0;
+      background: transparent;
+      color: var(--desk-muted);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .ctrl-btn.active {
+      background: #2f5e9e;
+      color: #fff;
+    }
+
+    .stage {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 28px;
+      align-items: start;
+      justify-content: center;
+    }
+    @media (max-width: 880px) {
+      .stage { grid-template-columns: 1fr; justify-items: center; }
+    }
+
+    /* Phone Shell */
+    .phone {
+      width: 392px;
+      max-width: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      border-radius: 40px;
+      border: 10px solid #22252a;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 828px;
+      position: relative;
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 22px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+    .sync-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 16px 8px;
+      flex-shrink: 0;
+    }
+    .battery-pill {
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .sync-text {
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2a5699, #00736b);
+      border: 2px solid #4880d4;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+
+    .screen-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 14px 16px;
+      scrollbar-width: none;
+    }
+    .screen-scroll::-webkit-scrollbar { display: none; }
+
+    /* Today Header */
+    .today-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 2px 12px;
+    }
+    .today-header h2 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .edit-pill {
+      border: 0;
+      background: var(--pill-btn-bg);
+      color: var(--pill-btn-ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    /* EXACT 6-ROW FIXED FOCUS GRID */
+    .focus-viewport {
+      overflow: hidden;
+    }
+    .focus-page {
+      height: calc(var(--small-h) * 6 + var(--gap) * 5); /* Always 417px fixed! */
+      display: flex;
+      flex-direction: column;
+      gap: var(--gap);
+    }
+    .focus-top-large {
+      height: var(--large-h);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--gap);
+    }
+    .focus-small-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--gap);
+    }
+    .focus-small-grid.rows-3 {
+      grid-template-rows: repeat(3, var(--small-h));
+    }
+    .focus-small-grid.rows-6 {
+      grid-template-rows: repeat(6, var(--small-h));
+    }
+
+    /* SMALL 1x2 TILE (EXACT GOOGLE HEALTH ANATOMY) */
+    .tile-small {
+      height: var(--small-h);
+      border-radius: var(--r-small);
+      background: var(--surface);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      padding: 0 11px;
+      gap: 9px;
+      cursor: pointer;
+      transition: transform 0.12s cubic-bezier(0.2, 1.3, 0.3, 1);
+      user-select: none;
+    }
+    .tile-small:active { transform: scale(0.97); }
+    .tile-small.empty-slot {
+      background: var(--surface-empty);
+      cursor: default;
+    }
+    .tile-small .prog-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      z-index: 0;
+    }
+    .tile-small > *:not(.prog-fill) {
+      position: relative;
+      z-index: 1;
+    }
+    .tile-small.cat-teal { background: var(--teal-track); }
+    .tile-small.cat-teal .prog-fill { background: var(--teal-fill); }
+    .tile-small.cat-amber { background: var(--amber-track); }
+    .tile-small.cat-amber .prog-fill { background: var(--amber-fill); }
+    .tile-small.cat-purple { background: var(--purple-track); }
+    .tile-small.cat-purple .prog-fill { background: var(--purple-fill); }
+    .tile-small.cat-blue { background: var(--blue-track); }
+    .tile-small.cat-blue .prog-fill { background: var(--blue-fill); }
+    .tile-small.neutral { background: var(--surface); }
+
+    .tile-icon {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+    }
+    .tile-icon.pill-tall {
+      width: 28px;
+      height: 38px;
+      border-radius: 999px;
+    }
+    .tile-icon.burst {
+      border-radius: 0;
+      background: transparent !important;
+      position: relative;
+    }
+    .tile-icon svg { width: 18px; height: 18px; display: block; }
+    .tile-icon.burst svg.burst-bg { position: absolute; inset: 0; width: 34px; height: 34px; }
+    .tile-icon.burst svg.burst-fg { position: relative; z-index: 1; width: 14px; height: 14px; }
+
+    .cat-teal .tile-icon { background: var(--teal-icon-bg); color: var(--teal-bright); }
+    .cat-amber .tile-icon { background: var(--amber-icon-bg); color: var(--amber-bright); }
+    .cat-purple .tile-icon { background: var(--purple-icon-bg); color: var(--purple-bright); }
+    .cat-blue .tile-icon { background: var(--blue-icon-bg); color: var(--blue-bright); }
+    .neutral .tile-icon { background: rgba(255,255,255,0.06); color: var(--ink-muted); }
+    body[data-mode="light"] .neutral .tile-icon { background: rgba(0,0,0,0.06); }
+
+    .tile-text {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .tile-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.15;
+      color: rgba(255,255,255,0.82);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .neutral .tile-label { color: var(--ink-muted); }
+    body[data-mode="light"] .tile-label { color: rgba(0,0,0,0.72); }
+
+    .tile-val {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .neutral .tile-val { color: var(--ink); }
+    body[data-mode="light"] .tile-val { color: var(--ink); }
+    .tile-val.no-data {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+    .tile-sub {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: rgba(255,255,255,0.72);
+      line-height: 1.15;
+    }
+    .neutral .tile-sub { color: var(--ink-muted); }
+    body[data-mode="light"] .tile-sub { color: rgba(0,0,0,0.62); }
+
+    /* LARGE 3x2 CARD */
+    .tile-large {
+      height: var(--large-h);
+      border-radius: var(--r-large);
+      background: var(--surface);
+      padding: 14px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.12s cubic-bezier(0.2, 1.3, 0.3, 1);
+      user-select: none;
+    }
+    .tile-large:active { transform: scale(0.98); }
+    .tile-large.ring-mode {
+      background: transparent;
+      padding: 0;
+      display: grid;
+      place-items: center;
+    }
+    .large-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .large-val {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      color: var(--ink);
+      margin-top: 2px;
+    }
+    .large-val .unit {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+    .week-bars {
+      height: 68px;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      align-items: end;
+      position: relative;
+      padding-top: 10px;
+    }
+    .week-bars::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 18px;
+      height: 1px;
+      background: var(--teal-bright);
+      opacity: 0.45;
+    }
+    .bar-col {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      position: relative;
+    }
+    .bar-pill {
+      width: 100%;
+      border-radius: 999px;
+      background: var(--teal-bright);
+      min-height: 3px;
+      position: relative;
+    }
+    .bar-pill.dim { opacity: 0.25; }
+    .bar-star {
+      position: absolute;
+      top: -6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--teal-bright);
+      color: #003530;
+      font-size: 9px;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 0 2px var(--surface);
+    }
+    .bar-days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 10px;
+      color: var(--ink-muted);
+      margin-top: 3px;
+      font-weight: 600;
+    }
+    .bar-days .today-d { color: var(--ink); font-weight: 800; }
+    .check-pills {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      height: 54px;
+      align-items: center;
+    }
+    .check-pill {
+      height: 46px;
+      border-radius: 999px;
+      background: rgba(72, 224, 207, 0.18);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 900;
+      color: #00332e;
+    }
+    .check-pill.done { background: var(--teal-bright); }
+    .chip-foot {
+      align-self: flex-start;
+      background: var(--chip-dark-bg);
+      color: var(--ink-muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+    .chip-foot.met {
+      background: var(--goal-met-bg);
+      color: var(--goal-met-ink);
+    }
+
+    /* Ring SVG inside Large 3x2 */
+    .hero-ring {
+      width: 176px;
+      height: 176px;
+    }
+
+    /* Pager Dots */
+    .pager-dots {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      padding: 12px 0 14px;
+    }
+    .pdot {
+      border: 0;
+      padding: 0;
+      height: 7px;
+      width: 7px;
+      border-radius: 999px;
+      background: var(--ink-dim);
+      cursor: pointer;
+      transition: width 0.18s ease, background 0.18s ease;
+    }
+    .pdot.active {
+      width: 19px;
+      background: var(--ink);
+    }
+
+    /* Quick Action Pills (adapted to read-only health ++ INV-1/INV-2) */
+    .quick-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      margin-bottom: 14px;
+    }
+    .quick-pill {
+      border: 0;
+      background: var(--pill-btn-bg);
+      color: var(--pill-btn-ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 11px 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    /* Today's Track Card below (replaces AI Coach to honor INV-1 & INV-3) */
+    .track-card {
+      background: var(--surface);
+      border-radius: 26px;
+      padding: 16px 18px;
+    }
+    .track-time {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .track-card h3 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+    .track-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+
+    /* Bottom Nav */
+    .bottom-nav {
+      background: var(--nav-bg);
+      border-top: 1px solid var(--divider);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 10px 10px 14px;
+      flex-shrink: 0;
+    }
+    .nav-item {
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .nav-pill {
+      width: 56px;
+      height: 30px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+    }
+    .nav-item.active { color: var(--nav-active-ink); }
+    .nav-item.active .nav-pill { background: var(--nav-active-bg); }
+
+    /* Edit Focus Screen */
+    .edit-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 14px 12px;
+      flex-shrink: 0;
+    }
+    .edit-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .icon-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font-size: 22px;
+      cursor: pointer;
+      padding: 4px;
+    }
+    .edit-topbar h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .save-btn {
+      border: 0;
+      background: transparent;
+      color: #82b8ff;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 10px;
+    }
+    .edit-section-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 14px 2px 10px;
+    }
+    .picker-wrap {
+      position: relative;
+    }
+    .picker-wrap.added {
+      opacity: 0.42;
+    }
+    .plus-badge {
+      position: absolute;
+      top: -6px;
+      right: -4px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--add-badge-bg);
+      color: var(--add-badge-ink);
+      font-size: 18px;
+      font-weight: 500;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--bg);
+      z-index: 5;
+      pointer-events: none;
+    }
+    .picker-wrap.added .plus-badge {
+      background: #40464e;
+      font-size: 14px;
+    }
+
+    /* Spec Sidebar */
+    .spec-panel {
+      max-width: 440px;
+      background: var(--desk-panel);
+      border: 1px solid var(--desk-border);
+      border-radius: 20px;
+      padding: 20px 22px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--desk-muted);
+    }
+    .spec-panel h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      color: var(--desk-ink);
+    }
+    .spec-panel h3 {
+      margin: 16px 0 6px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #82b8ff;
+    }
+    .spec-panel ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+    .spec-panel li { margin: 5px 0; }
+    .spec-panel code {
+      background: #23262b;
+      color: #e8eaed;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px 14px;
+      margin-top: 8px;
+      font-size: 12.5px;
+    }
+    .kv-grid b { color: var(--desk-ink); }
+    .honest-note {
+      margin-top: 14px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: #1f252c;
+      border: 1px solid #2e3a46;
+      font-size: 12.5px;
+      color: #c6d4e3;
+    }
+  </style>
+</head>
+<body data-palette="google" data-mode="dark">
+  <div class="studio">
+    <header class="studio-header">
+      <div class="studio-title">
+        <h1>health ++ — Google Health M3E Prototype</h1>
+        <p>Fixed 6-row grid · Standard mode (2 Large <code>3×2</code> + 3 Small rows) · Expanded mode (6 Small rows, empty slots preserved)</p>
+      </div>
+      <div class="controls">
+        <div class="ctrl-group" id="view-controls">
+          <button class="ctrl-btn active" data-view="today-0">Page 1 (Standard)</button>
+          <button class="ctrl-btn" data-view="today-1">Page 2 (6 Rows)</button>
+          <button class="ctrl-btn" data-view="today-2">Page 3 (w/ Empty)</button>
+          <button class="ctrl-btn" data-view="edit">Edit Focus</button>
+        </div>
+        <div class="ctrl-group" id="palette-controls">
+          <button class="ctrl-btn active" data-palette="google">Google Health</button>
+          <button class="ctrl-btn" data-palette="sage">Sage M3E</button>
+          <button class="ctrl-btn" data-palette="ocean">Ocean M3E</button>
+          <button class="ctrl-btn" data-palette="lilac">Lilac M3E</button>
+        </div>
+        <div class="ctrl-group" id="mode-controls">
+          <button class="ctrl-btn active" data-mode="dark">Dark</button>
+          <button class="ctrl-btn" data-mode="light">Light</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage">
+      <section class="phone" aria-label="Android app prototype">
+        <div class="status-bar">
+          <span>16:38</span>
+          <span>5G · 97%</span>
+        </div>
+
+        <div id="phone-content" style="display:flex;flex-direction:column;flex:1;min-height:0;"></div>
+      </section>
+
+      <aside class="spec-panel">
+        <h2>Locked Spec From Your 5 Screenshots</h2>
+        <div class="kv-grid">
+          <b>Page height</b><span>Fixed <code>6 rows</code> (417px) on every page — no jumping when swiping</span>
+          <b>Standard (Page 1)</b><span><code>2 Large (3×2)</code> side-by-side + <code>3 rows</code> of Small (<code>6</code> tiles)</span>
+          <b>Expanded (Pages 2–3)</b><span><code>6 rows × 2 cols = 12</code> Small tiles, empty slots reserved cleanly</span>
+          <b>Small tile (<code>1×2</code>)</b><span><code>62px</code> tall, <code>18px</code> radius, inline progress bar fill, icon badge</span>
+          <b>Large tile (<code>3×2</code>)</b><span><code>204px</code> tall (= 3 small rows + 2 gaps), <code>26px</code> radius, ring or 7-day chart</span>
+          <b>Edit Focus</b><span><code>← Edit focus · Save</code>, Large picker (rings + 7-day cards) & Small picker with <code>+</code> badges</span>
+        </div>
+
+        <h3>Try It Right Here</h3>
+        <ul>
+          <li>Switch <strong>Page 1 / Page 2 / Page 3</strong> (or tap the pager dots inside the phone).</li>
+          <li>Tap <strong>Edit</strong> (or <strong>Edit Focus</strong>) to add/remove Large (<code>3×2</code>) and Small (<code>1×2</code>) tiles live — dimmed tiles are already placed.</li>
+          <li>Compare <strong>Google Health</strong> category colors (teal/amber/purple/blue) vs single-hue <strong>Sage / Ocean / Lilac M3E</strong> and <strong>Dark / Light</strong>.</li>
+        </ul>
+
+        <div class="honest-note">
+          <strong>Privacy & Read-Only Guardrails (<code>INV-1</code>–<code>INV-4</code>):</strong><br>
+          The prototype keeps your exact <code>health ++</code> architecture: no <code>Ask coach</code> AI cloud banner (no <code>INTERNET</code> permission), no write-back <code>+ Log</code> actions (read-only Health Connect), and raw Health Connect metrics shown cleanly without invented proprietary scores (<code>Readiness</code>/<code>Resilience</code> replaced with real HC metrics like <code>Sleep</code>, <code>HRV</code>, <code>Resting HR</code>, <code>Active Burn</code>, <code>Intensity</code>).<br><br>
+          The 3-pill strip below the pager can be <strong>Sync · Explore · Sources</strong> (all offline read-only) — or removed entirely for an even cleaner jump straight into <code>Today's Track</code>.
+        </div>
+
+        <h3>Decisions Before Building Kotlin</h3>
+        <ul>
+          <li><strong>Color mode:</strong> Keep Google Health's <strong>multi-hue categories</strong> (teal activity, purple sleep, amber cardio/intensity, blue vitals) or strictly <strong>single-hue dynamic wallpaper</strong>?</li>
+          <li><strong>Action pills under dots:</strong> Keep a read-only strip (<code>Sync · Explore · Sources</code>) or go straight to <code>Today's Track</code>?</li>
+          <li><strong>Page 1 Large slots:</strong> Start with <code>Steps (7-day bars)</code> + <code>Weekly Intensity Ring</code> (shown) or <code>Steps Ring</code> + <code>Sleep</code>?</li>
+        </ul>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const ICONS = {
+      steps: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a5 5 0 0 1-4.3-2.4l-1-1.6a2 2 0 0 0-1.7-1c-.3 0-.5 0-.8.1L6 8.3V13h2V9.6l1.8-.7Z"/></svg>`,
+      moon: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-.9-.1-1.4A5.5 5.5 0 0 1 13.4 3.1C12.9 3 12.5 3 12 3Z"/></svg>`,
+      heart: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7-4.4-9.5-8.5C.6 9.3 2.3 5 6.4 5c2.2 0 3.7 1.2 4.6 2.5h2C13.9 6.2 15.4 5 17.6 5c4.1 0 5.8 4.3 3.9 7.5C19 16.6 12 21 12 21Z"/></svg>`,
+      bolt: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>`,
+      flame: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5.7s.7 2.6.7 4.8c0 2-1.3 3.7-3.4 3.7S7.3 7.5 7.3 5.5l.1-.4C5.4 7.5 4 10.6 4 14a8 8 0 0 0 16 0c0-5.4-2.6-10.2-6.5-13.3Z"/></svg>`,
+      pin: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5Z"/></svg>`,
+      stairs: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 5h-4v4h-4v4H7v4H3v2h6v-4h4v-4h4V7h2V5Z"/></svg>`,
+      drop: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0L12 2.7Z"/></svg>`,
+      therm: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0Zm-3-9a1 1 0 0 1 1 1v4h-2V5a1 1 0 0 1 1-1Z"/></svg>`,
+      lungs: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 4v9.5c-1.5 1.8-3.8 3.5-6 3.5-1.7 0-3-1.3-3-3 0-3.2 2.3-8 6-9.5V3h3v1Zm2 0V3h3v1.5c3.7 1.5 6 6.3 6 9.5 0 1.7-1.3 3-3 3-2.2 0-4.5-1.7-6-3.5V4Z"/></svg>`,
+      hrv: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>`,
+      bp: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm-2 10h-2l-1.5 3-3-6L9 13H7v-2h1.3l2.2-4.4 3 6L14.7 11H17v2Z"/></svg>`,
+      scale: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm-7 3a4 4 0 0 1 3.7 2.5l-2.3 1.4A1.5 1.5 0 0 0 12 9a1.5 1.5 0 0 0-1.4 1l-2.3-1.4A4 4 0 0 1 12 6Z"/></svg>`,
+      cup: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h16l-2 18H6L4 3Zm2.3 2 .4 4h10.6l.4-4H6.3Z"/></svg>`,
+      dumb: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.6 10.6 19.2 9.2l1.4-1.4-1.4-1.4-1.4 1.4-1.4-1.4-1.4 1.4 1.4 1.4-5.7 5.7-1.4-1.4-1.4 1.4 1.4 1.4-1.4 1.4 1.4 1.4 1.4-1.4 1.4 1.4 1.4-1.4-1.4-1.4 5.7-5.7 1.4 1.4 1.4-1.4Z"/></svg>`,
+      run: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a5 5 0 0 1-4.3-2.4l-1-1.6a2 2 0 0 0-1.7-1l-6 2.3V13h2V9.6l1.8-.7Z"/></svg>`,
+      burst: `<svg class="burst-bg" viewBox="0 0 36 36" fill="currentColor"><path d="M18 1.5c1.9 0 3.2 2.2 4.9 2.7 1.7.6 4.1-.5 5.6.6 1.5 1.1 1.4 3.6 2.5 5.1 1.1 1.5 3.6 2 4.2 3.8.6 1.8-.8 3.9-.8 5.7s1.4 3.9.8 5.7c-.6 1.8-3.1 2.3-4.2 3.8-1.1 1.5-1 4-2.5 5.1-1.5 1.1-3.9 0-5.6.6-1.7.5-3 2.7-4.9 2.7s-3.2-2.2-4.9-2.7c-1.7-.6-4.1.5-5.6-.6-1.5-1.1-1.4-3.6-2.5-5.1-1.1-1.5-3.6-2-4.2-3.8-.6-1.8.8-3.9.8-5.7s-1.4-3.9-.8-5.7c.6-1.8 3.1-2.3 4.2-3.8 1.1-1.5 1-4 2.5-5.1 1.5-1.1 3.9 0 5.6-.6 1.7-.5 3-2.7 4.9-2.7Z"/></svg>`,
+    };
+
+    const LARGE_CATALOG = [
+      { id: "lg-steps-bars", type: "bars", title: "Steps", value: "6,011", unit: "", bars: [92, 6, 56, 48, 72, 8, 42], stars: [0], foot: "42,496 weekly total", footClass: "" },
+      { id: "lg-intensity-ring", type: "ring", title: "Weekly intensity", center: "424%", sub: "318 of 75 min", extra: "+43", pct: 100, color: "amber" },
+      { id: "lg-steps-ring", type: "ring", title: "Steps", center: "6,011", sub: "of 10,000", extra: "", pct: 60, color: "teal" },
+      { id: "lg-exercise-days", type: "checks", title: "Exercise days", value: "4", unit: "of 5", done: [0,1,1,1,0,1,0], foot: "1 left", footClass: "" },
+      { id: "lg-run-dist", type: "line", title: "Run distance", value: "2.22", unit: "km", pts: [0, 0, 26, 78, 78, 78, -1] },
+      { id: "lg-zone-bars", type: "bars", title: "Intensity min", value: "32", unit: "", bars: [10, 4, 8, 75, 88, 6, 14], stars: [3, 4], foot: "Goal met", footClass: "met" },
+      { id: "lg-dist-bars", type: "bars", title: "Distance", value: "4.2", unit: "km", bars: [86, 6, 54, 48, 72, 6, 40], stars: [], foot: "29.4 km week", footClass: "" },
+      { id: "lg-burn-bars", type: "bars", title: "Energy burned", value: "2,023", unit: "kcal", bars: [88, 62, 74, 92, 86, 58, 56], stars: [0,3,4], foot: "Raw HC sum", footClass: "" },
+    ];
+
+    const SMALL_CATALOG = [
+      { id: "sm-sleep", cat: "purple", icon: "moon", label: "Sleep", val: "6 h 53 m", sub: "Wake 06:55", pct: 100 },
+      { id: "sm-steps", cat: "teal", icon: "steps", pill: true, label: "Steps", val: "6,011", sub: "", pct: 60 },
+      { id: "sm-hr", cat: "neutral", icon: "heart", iconColor: "#6e9be8", label: "Heart rate", val: "67 BPM", sub: "" },
+      { id: "sm-rhr", cat: "neutral", icon: "heart", iconColor: "#67d67d", label: "Resting HR", val: "58 bpm", sub: "Raw latest" },
+      { id: "sm-intensity", cat: "amber", icon: "bolt", burst: true, label: "Intensity min", val: "32 min", sub: "", pct: 72 },
+      { id: "sm-burn", cat: "teal", icon: "flame", label: "Active burn", val: "462 kcal", sub: "", pct: 77 },
+      { id: "sm-totburn", cat: "teal", icon: "flame", label: "Total burn", val: "2,023", sub: "kcal today", pct: 68 },
+      { id: "sm-dist", cat: "teal", icon: "pin", label: "Distance", val: "4.2 km", sub: "", pct: 74 },
+      { id: "sm-exdays", cat: "teal", icon: "dumb", label: "Exercise days", val: "4 of 5", sub: "", pct: 80 },
+      { id: "sm-spo2", cat: "neutral", icon: "drop", iconColor: "#67d67d", label: "SpO2", val: "98%", sub: "" },
+      { id: "sm-skin", cat: "neutral", icon: "therm", iconColor: "#67d67d", label: "Skin temp", val: "-0.5°C", sub: "" },
+      { id: "sm-resp", cat: "neutral", icon: "lungs", iconColor: "#67d67d", label: "Resp rate", val: "15 brpm", sub: "Raw latest" },
+      { id: "sm-hrv", cat: "neutral", icon: "hrv", iconColor: "#67d67d", label: "HRV (RMSSD)", val: "86 ms", sub: "Raw latest" },
+      { id: "sm-bp", cat: "blue", icon: "bp", label: "Blood pressure", val: "No data", sub: "", nodata: true, pct: 0 },
+      { id: "sm-floors", cat: "teal", icon: "stairs", label: "Floors", val: "8", sub: "", pct: 40 },
+      { id: "sm-rundist", cat: "teal", icon: "run", label: "Run distance", val: "2.22 km", sub: "", pct: 65 },
+      { id: "sm-weight", cat: "amber", icon: "scale", label: "Weight", val: "72.7 kg", sub: "Raw latest", pct: 100 },
+      { id: "sm-hydration", cat: "neutral", icon: "cup", label: "Hydration", val: "No data", sub: "", nodata: true },
+    ];
+
+    const state = {
+      view: "today-0", // today-0, today-1, today-2, edit
+      largePinned: ["lg-steps-bars", "lg-intensity-ring"], // max 2 on page 1
+      page1Small: ["sm-sleep", "sm-intensity", "sm-hr", "sm-rhr", "sm-steps", "sm-burn"], // 6 slots (3 rows)
+      page2Small: ["sm-dist", "sm-totburn", "sm-exdays", "sm-spo2", "sm-skin", "sm-resp", "sm-hrv", "sm-bp", "sm-floors", "sm-rundist", "sm-weight", "sm-hydration"], // 12 slots (6 rows)
+      page3Small: ["sm-bp", "sm-hydration", "sm-floors", "sm-weight", "sm-rundist", null, null, null, null, null, null, null], // 12 slots w/ empty placeholders
+    };
+
+    const byLarge = Object.fromEntries(LARGE_CATALOG.map(x => [x.id, x]));
+    const bySmall = Object.fromEntries(SMALL_CATALOG.map(x => [x.id, x]));
+
+    function renderIcon(item) {
+      const cls = `tile-icon ${item.pill ? "pill-tall" : ""} ${item.burst ? "burst" : ""}`;
+      const style = item.iconColor ? `style="color:${item.iconColor}"` : "";
+      if (item.burst) {
+        return `<div class="${cls}" ${style}><span style="color:#ffe299;display:contents">${ICONS.burst}</span><span class="burst-fg" style="color:#3e2a00;display:grid;place-items:center">${ICONS[item.icon]}</span></div>`;
+      }
+      return `<div class="${cls}" ${style}>${ICONS[item.icon]}</div>`;
+    }
+
+    function renderSmallTile(id) {
+      if (!id) return `<div class="tile-small empty-slot" aria-label="Empty slot"></div>`;
+      const item = bySmall[id];
+      const catCls = item.cat === "neutral" ? "neutral" : `cat-${item.cat}`;
+      const fill = item.pct ? `<div class="prog-fill" style="width:${item.pct}%"></div>` : "";
+      return `
+        <div class="tile-small ${catCls}">
+          ${fill}
+          ${renderIcon(item)}
+          <div class="tile-text">
+            <span class="tile-label">${item.label}</span>
+            <span class="tile-val ${item.nodata ? "no-data" : ""}">${item.val}</span>
+            ${item.sub ? `<span class="tile-sub">${item.sub}</span>` : ""}
+          </div>
+        </div>`;
+    }
+
+    function renderRingSvg(item) {
+      const stroke = item.color === "amber" ? "var(--amber-bright)" : "var(--teal-bright)";
+      const track = item.color === "amber" ? "var(--amber-track)" : "var(--surface-high)";
+      const innerBg = item.color === "amber" ? "rgba(82,59,0,0.65)" : "transparent";
+      const r = 74;
+      const circ = 2 * Math.PI * r;
+      const dash = (Math.min(item.pct, 100) / 100) * circ;
+      const extraPill = item.extra
+        ? `<g transform="translate(18, 92)">
+             <rect x="-12" y="-22" width="24" height="44" rx="12" fill="${stroke}" stroke="var(--bg)" stroke-width="3"></rect>
+             <text x="0" y="4" text-anchor="middle" font-size="11" font-weight="800" fill="#2c1d00" transform="rotate(90 0 0)">${item.extra}</text>
+           </g>`
+        : "";
+      return `
+        <svg class="hero-ring" viewBox="0 0 184 184">
+          <circle cx="92" cy="92" r="${r}" fill="${innerBg}" stroke="${track}" stroke-width="22"></circle>
+          <circle cx="92" cy="92" r="${r}" fill="none" stroke="${stroke}" stroke-width="22"
+            stroke-linecap="round" stroke-dasharray="${dash} ${circ}" transform="rotate(-90 92 92)"></circle>
+          ${extraPill}
+          <text x="92" y="64" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)" opacity="0.88">${item.title}</text>
+          <text x="92" y="102" text-anchor="middle" font-size="30" font-weight="700" fill="var(--ink)">${item.center}</text>
+          <text x="92" y="128" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--ink-muted)">${item.sub}</text>
+        </svg>`;
+    }
+
+    function renderLargeTile(id) {
+      const item = byLarge[id];
+      if (!item) return `<div class="tile-large" style="background:var(--surface-empty)"></div>`;
+      if (item.type === "ring") {
+        return `<div class="tile-large ring-mode">${renderRingSvg(item)}</div>`;
+      }
+      if (item.type === "bars") {
+        const barsHtml = item.bars.map((h, i) => `
+          <div class="bar-col">
+            <div class="bar-pill ${h < 15 ? "dim" : ""}" style="height:${Math.max(h, 6)}%">
+              ${item.stars.includes(i) ? `<span class="bar-star">✓</span>` : ""}
+            </div>
+          </div>`).join("");
+        return `
+          <div class="tile-large">
+            <div>
+              <div class="large-label">${item.title}</div>
+              <div class="large-val">${item.value}${item.unit ? ` <span class="unit">${item.unit}</span>` : ""}</div>
+            </div>
+            <div>
+              <div class="week-bars">${barsHtml}</div>
+              <div class="bar-days"><span>S</span><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span class="today-d">F</span></div>
+            </div>
+            <div class="chip-foot ${item.footClass}">${item.foot}</div>
+          </div>`;
+      }
+      if (item.type === "checks") {
+        const pills = item.done.map(d => `<div class="check-pill ${d ? "done" : ""}">${d ? "✓" : ""}</div>`).join("");
+        return `
+          <div class="tile-large">
+            <div>
+              <div class="large-label">${item.title}</div>
+              <div class="large-val">${item.value} <span class="unit">${item.unit}</span></div>
+            </div>
+            <div>
+              <div class="check-pills">${pills}</div>
+              <div class="bar-days"><span>S</span><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span class="today-d">F</span></div>
+            </div>
+            <div class="chip-foot">${item.foot}</div>
+          </div>`;
+      }
+      // line chart
+      const valid = item.pts.map((v, i) => v >= 0 ? `${10 + i * 21},${54 - v * 0.55}` : null).filter(Boolean);
+      const dots = item.pts.map((v, i) => v >= 0 ? `<circle cx="${10 + i * 21}" cy="${54 - v * 0.55}" r="3.5" fill="var(--teal-bright)" stroke="var(--surface)" stroke-width="1.5"/>` : "").join("");
+      return `
+        <div class="tile-large">
+          <div>
+            <div class="large-label">${item.title}</div>
+            <div class="large-val">${item.value} <span class="unit">${item.unit}</span></div>
+          </div>
+          <div>
+            <svg viewBox="0 0 146 62" style="width:100%;height:62px;display:block">
+              <polyline points="${valid.join(" ")}" fill="none" stroke="var(--teal-bright)" stroke-width="2.5" stroke-linejoin="round"/>
+              ${dots}
+            </svg>
+            <div class="bar-days"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+          </div>
+          <div class="chip-foot">Weekly trend</div>
+        </div>`;
+    }
+
+    function renderToday(pageIdx) {
+      let pageBody = "";
+      if (pageIdx === 0) {
+        pageBody = `
+          <div class="focus-top-large">
+            ${renderLargeTile(state.largePinned[0])}
+            ${renderLargeTile(state.largePinned[1])}
+          </div>
+          <div class="focus-small-grid rows-3">
+            ${state.page1Small.map(renderSmallTile).join("")}
+          </div>`;
+      } else if (pageIdx === 1) {
+        pageBody = `
+          <div class="focus-small-grid rows-6">
+            ${state.page2Small.map(renderSmallTile).join("")}
+          </div>`;
+      } else {
+        pageBody = `
+          <div class="focus-small-grid rows-6">
+            ${state.page3Small.map(renderSmallTile).join("")}
+          </div>`;
+      }
+
+      return `
+        <div class="sync-row">
+          <div class="battery-pill">Local HC</div>
+          <span class="sync-text">Synced at 4:23 pm</span>
+          <div class="avatar">B</div>
+        </div>
+        <div class="screen-scroll">
+          <div class="today-header">
+            <h2>Today</h2>
+            <button class="edit-pill" data-action="open-edit">✎ Edit</button>
+          </div>
+          <div class="focus-viewport">
+            <div class="focus-page">${pageBody}</div>
+          </div>
+          <div class="pager-dots">
+            ${[0,1,2].map(i => `<button class="pdot ${pageIdx === i ? "active" : ""}" data-page="${i}" aria-label="Page ${i+1}"></button>`).join("")}
+          </div>
+          <div class="quick-row">
+            <button class="quick-pill">↻ Sync</button>
+            <button class="quick-pill">⌕ Explore</button>
+            <button class="quick-pill">◎ Sources</button>
+          </div>
+          <div class="track-card">
+            <div class="track-time">● Today's Track · 9:46 am</div>
+            <h3>Morning walk & lift logged</h3>
+            <p>1.53 km and 2,176 raw steps recorded from Health Connect before your 42 min workout. Tap for source provenance.</p>
+          </div>
+        </div>
+        <nav class="bottom-nav">
+          <button class="nav-item active"><span class="nav-pill">☀</span><span>Today</span></button>
+          <button class="nav-item"><span class="nav-pill">⌕</span><span>Explore</span></button>
+          <button class="nav-item"><span class="nav-pill">◎</span><span>You</span></button>
+        </nav>`;
+    }
+
+    function renderEdit() {
+      const largeItems = LARGE_CATALOG.map(item => {
+        const added = state.largePinned.includes(item.id);
+        return `
+          <div class="picker-wrap ${added ? "added" : ""}" data-toggle-large="${item.id}">
+            ${renderLargeTile(item.id)}
+            <span class="plus-badge">${added ? "✓" : "+"}</span>
+          </div>`;
+      }).join("");
+
+      const allSmallPinned = new Set([...state.page1Small, ...state.page2Small].filter(Boolean));
+      const smallItems = SMALL_CATALOG.map(item => {
+        const added = allSmallPinned.has(item.id);
+        return `
+          <div class="picker-wrap ${added ? "added" : ""}" data-toggle-small="${item.id}">
+            ${renderSmallTile(item.id)}
+            <span class="plus-badge">${added ? "✓" : "+"}</span>
+          </div>`;
+      }).join("");
+
+      return `
+        <div class="edit-topbar">
+          <div class="edit-left">
+            <button class="icon-btn" data-action="close-edit">←</button>
+            <h2>Edit focus</h2>
+          </div>
+          <button class="save-btn" data-action="close-edit">Save</button>
+        </div>
+        <div class="screen-scroll">
+          <div style="font-size:20px;font-weight:600;margin:2px 2px 2px;">Add tiles</div>
+          <div class="edit-section-title">Large (3×2) — Page 1 top pair</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);">${largeItems}</div>
+          <div class="edit-section-title">Small (1×2) — 6 rows per expanded page</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);padding-bottom:16px;">${smallItems}</div>
+        </div>`;
+    }
+
+    function render() {
+      const container = document.getElementById("phone-content");
+      if (state.view === "edit") {
+        container.innerHTML = renderEdit();
+      } else {
+        const pageIdx = Number(state.view.split("-")[1] || 0);
+        container.innerHTML = renderToday(pageIdx);
+      }
+
+      document.querySelectorAll("#view-controls .ctrl-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.view === state.view);
+      });
+
+      container.querySelectorAll("[data-page]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.view = `today-${btn.dataset.page}`;
+          render();
+        });
+      });
+      const openEdit = container.querySelector('[data-action="open-edit"]');
+      if (openEdit) openEdit.addEventListener("click", () => { state.view = "edit"; render(); });
+      container.querySelectorAll('[data-action="close-edit"]').forEach(btn => {
+        btn.addEventListener("click", () => { state.view = "today-0"; render(); });
+      });
+      container.querySelectorAll("[data-toggle-large]").forEach(el => {
+        el.addEventListener("click", () => {
+          const id = el.dataset.toggleLarge;
+          if (!state.largePinned.includes(id)) {
+            state.largePinned = [state.largePinned[1], id];
+          }
+          render();
+        });
+      });
+      container.querySelectorAll("[data-toggle-small]").forEach(el => {
+        el.addEventListener("click", () => {
+          const id = el.dataset.toggleSmall;
+          const idx1 = state.page1Small.indexOf(id);
+          const idx2 = state.page2Small.indexOf(id);
+          if (idx1 >= 0) state.page1Small[idx1] = null;
+          else if (idx2 >= 0) state.page2Small[idx2] = null;
+          else {
+            const empty1 = state.page1Small.indexOf(null);
+            const empty2 = state.page2Small.indexOf(null);
+            if (empty1 >= 0) state.page1Small[empty1] = id;
+            else if (empty2 >= 0) state.page2Small[empty2] = id;
+          }
+          render();
+        });
+      });
+    }
+
+    document.querySelectorAll("#view-controls .ctrl-btn").forEach(btn => {
+      btn.addEventListener("click", () => { state.view = btn.dataset.view; render(); });
+    });
+    document.querySelectorAll("#palette-controls .ctrl-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.palette = btn.dataset.palette;
+        document.querySelectorAll("#palette-controls .ctrl-btn").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+    document.querySelectorAll("#mode-controls .ctrl-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.mode = btn.dataset.mode;
+        document.querySelectorAll("#mode-controls .ctrl-btn").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>health ++ — 20 Today's Track UX Concepts (Google Health M3E)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --desk-bg: #0b0c0e;
+      --desk-panel: #15171a;
+      --desk-border: #282b30;
+      --desk-ink: #f1f3f4;
+      --desk-muted: #9aa0a6;
+
+      /* Exact Google Health M3E Dark Tokens (matching app) */
+      --bg: #121315;
+      --surface: #222427;
+      --surface-2: #2b2e33;
+      --surface-empty: #1b1d20;
+      --ink: #e8eaed;
+      --ink-muted: #9aa0a6;
+      --ink-dim: #6f767e;
+      --pill-bg: #1b3b5c;
+      --pill-ink: #d2e7ff;
+      --divider: #2e3237;
+
+      --teal-fill: #00736b; --teal-track: #003e3a; --teal-bright: #48e0cf; --teal-icon-bg: #004e49;
+      --amber-fill: #b88400; --amber-track: #523b00; --amber-bright: #f5b923; --amber-icon-bg: #463200;
+      --purple-fill: #7d4cc4; --purple-track: #3e2563; --purple-bright: #b994f4; --purple-icon-bg: #362056;
+      --blue-fill: #0d5a87; --blue-track: #06314a; --blue-bright: #6cc4f7; --blue-icon-bg: #083956;
+      --green: #67d67d;
+    }
+
+    body[data-mode="light"] {
+      --bg: #f5f6f8;
+      --surface: #e8eaee;
+      --surface-2: #dde1e7;
+      --surface-empty: #eef0f3;
+      --ink: #171a1f;
+      --ink-muted: #5b626b;
+      --ink-dim: #8b939d;
+      --pill-bg: #d3e5fb;
+      --pill-ink: #0e355a;
+      --divider: #d3d7de;
+
+      --teal-fill: #b4ece6; --teal-track: #d9f1ee; --teal-bright: #006a62; --teal-icon-bg: #9fe1da;
+      --amber-fill: #f9dea0; --amber-track: #f3e9d2; --amber-bright: #8d6300; --amber-icon-bg: #f5cf77;
+      --purple-fill: #e1d0f9; --purple-track: #ece4f5; --purple-bright: #5e2fa3; --purple-icon-bg: #d2b9f5;
+      --blue-fill: #c6e4f7; --blue-track: #deedf6; --blue-bright: #0a527a; --blue-icon-bg: #afd8f2;
+      --green: #1f7a38;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--desk-bg);
+      color: var(--desk-ink);
+      font-family: "Google Sans Flex", "Inter", system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      padding: 0 0 60px;
+    }
+
+    /* Sticky Toolbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 12, 14, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--desk-border);
+      padding: 12px 20px;
+    }
+    .topbar-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--desk-muted); }
+    .ctrl-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .seg {
+      display: flex;
+      background: var(--desk-panel);
+      border: 1px solid var(--desk-border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg button, .pick-summary {
+      border: 0;
+      background: transparent;
+      color: var(--desk-muted);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .seg button.active { background: #1b3b5c; color: #d2e7ff; }
+    .pick-summary {
+      background: #173a24;
+      color: #84df9d;
+      border: 1px solid #285c3a;
+    }
+
+    /* Gallery Layout */
+    .gallery {
+      max-width: 1440px;
+      margin: 22px auto 0;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(368px, 1fr));
+      gap: 24px;
+    }
+    body[data-layout="focus"] .gallery {
+      grid-template-columns: 1fr;
+      max-width: 440px;
+    }
+
+    .concept-card {
+      background: var(--desk-panel);
+      border: 1px solid var(--desk-border);
+      border-radius: 26px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .concept-card.picked {
+      border-color: #48e0cf;
+      box-shadow: 0 0 0 2px rgba(72, 224, 207, 0.25);
+    }
+    .concept-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 2px 4px;
+    }
+    .concept-num {
+      display: inline-block;
+      background: #23272e;
+      color: #48e0cf;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-right: 6px;
+    }
+    .concept-meta h2 { margin: 0; font-size: 14.5px; font-weight: 700; display: inline; }
+    .concept-meta p { margin: 4px 0 0; font-size: 11.5px; color: var(--desk-muted); line-height: 1.4; }
+    .pick-btn {
+      flex-shrink: 0;
+      border: 1px solid #2e343c;
+      background: #1f2328;
+      color: var(--desk-ink);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .concept-card.picked .pick-btn {
+      background: #00736b;
+      border-color: #48e0cf;
+      color: #fff;
+    }
+
+    /* Phone Viewport inside each concept */
+    .phone {
+      background: var(--bg);
+      color: var(--ink);
+      border-radius: 28px;
+      border: 1px solid #2c3036;
+      padding: 12px 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      min-height: 460px;
+    }
+
+    /* Mini Faithful Top Section (matches approved Google Health 4x6 grid!) */
+    .mini-top {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      opacity: 0.96;
+    }
+    .mini-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 2px;
+    }
+    .mini-hdr strong { font-size: 15px; font-weight: 600; }
+    .mini-edit {
+      background: var(--pill-bg);
+      color: var(--pill-ink);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .mini-large-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .mini-lg {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 8px 9px;
+      height: 62px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .mini-lg .lbl { font-size: 9px; color: var(--ink-muted); font-weight: 600; }
+    .mini-lg .val { font-size: 15px; font-weight: 700; line-height: 1; }
+    .mini-bars { display: flex; gap: 3px; align-items: flex-end; height: 14px; }
+    .mini-bars span { flex: 1; border-radius: 99px; background: var(--teal-bright); opacity: 0.25; height: 3px; }
+    .mini-bars span:last-child { opacity: 1; height: 13px; }
+    .mini-lg.ring {
+      background: var(--amber-track);
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .mini-donut {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 6px solid var(--amber-bright);
+      display: grid; place-items: center;
+      font-size: 9.5px; font-weight: 800; color: var(--ink);
+    }
+    .mini-small-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    .mini-sm {
+      border-radius: 10px;
+      padding: 5px 7px;
+      font-size: 9.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      position: relative;
+      overflow: hidden;
+    }
+    .mini-sm b { font-size: 11px; color: #fff; }
+    body[data-mode="light"] .mini-sm b { color: var(--ink); }
+    .mini-sm.purple { background: var(--purple-fill); }
+    .mini-sm.teal { background: var(--teal-track); }
+    .mini-sm.teal::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 78%; background: var(--teal-fill); }
+    .mini-sm.amber { background: var(--amber-track); }
+    .mini-sm.amber::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 80%; background: var(--amber-fill); }
+    .mini-sm > span, .mini-sm > b { position: relative; z-index: 1; }
+    .mini-quick {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .mini-quick span {
+      background: var(--pill-bg);
+      color: var(--pill-ink);
+      font-size: 10px;
+      font-weight: 600;
+      text-align: center;
+      padding: 5px;
+      border-radius: 999px;
+    }
+
+    /* Track Surface Container */
+    .track-zone {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .tz-kicker {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Common Interactive Helpers */
+    .clickable { cursor: pointer; transition: transform 0.12s, background 0.15s; }
+    .clickable:active { transform: scale(0.985); }
+    .pill-tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: var(--surface-2); color: var(--ink-muted);
+    }
+    .pill-tag.teal { background: var(--teal-track); color: var(--teal-bright); }
+    .pill-tag.purple { background: var(--purple-track); color: var(--purple-bright); }
+    .pill-tag.amber { background: var(--amber-track); color: var(--amber-bright); }
+    .pill-tag.blue { background: var(--blue-track); color: var(--blue-bright); }
+    .muted { color: var(--ink-muted); }
+    .faded { opacity: 0.56; }
+    .expand-box {
+      margin-top: 6px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.22);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+    body[data-mode="light"] .expand-box { background: rgba(0, 0, 0, 0.06); }
+
+    /* Concept 1: Classic Spine */
+    .spine-wrap { background: var(--surface); border-radius: 22px; padding: 12px 14px; }
+    .spine-row { display: grid; grid-template-columns: 18px 1fr; gap: 8px; position: relative; padding-bottom: 10px; }
+    .spine-row:last-child { padding-bottom: 0; }
+    .spine-rail { position: relative; display: flex; justify-content: center; }
+    .spine-rail::before { content: ""; position: absolute; top: 10px; bottom: -10px; width: 2px; background: var(--divider); }
+    .spine-row:last-child .spine-rail::before { display: none; }
+    .spine-row.planned .spine-rail::before { background: repeating-linear-gradient(to bottom, var(--ink-dim) 0 4px, transparent 4px 8px); }
+    .spine-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; position: relative; z-index: 1; }
+    .spine-row.planned .spine-dot { background: var(--surface); border: 2px dashed var(--ink-dim); }
+
+    /* Concept 2: Horizontal Ribbon */
+    .ribbon-scroll { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .ribbon-chip {
+      flex-shrink: 0; border-radius: 16px; padding: 8px 11px; background: var(--surface);
+      font-size: 11px; display: flex; flex-direction: column; gap: 2px; border: 1.5px solid transparent;
+    }
+    .ribbon-chip.active { border-color: var(--teal-bright); background: var(--surface-2); }
+    .ribbon-detail { background: var(--surface); border-radius: 18px; padding: 12px; font-size: 12px; }
+
+    /* Concept 3: Bento Feed Cards */
+    .feed-card { background: var(--surface); border-radius: 20px; padding: 11px 13px; display: flex; gap: 10px; align-items: flex-start; }
+    .feed-ico { width: 32px; height: 32px; border-radius: 12px; display: grid; place-items: center; font-size: 14px; flex-shrink: 0; }
+
+    /* Concept 4: Category Summary + Strip */
+    .sum-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .sum-pill { background: var(--surface); border-radius: 14px; padding: 7px 8px; font-size: 10px; text-align: center; }
+    .sum-pill b { display: block; font-size: 14px; margin-top: 1px; }
+
+    /* Concept 5: Accordion Chapters */
+    .chap { background: var(--surface); border-radius: 18px; overflow: hidden; }
+    .chap-hdr { padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; }
+    .chap-body { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+
+    /* Concept 6: Interactive Scrubber */
+    .scrub-card { background: var(--surface); border-radius: 22px; padding: 14px; }
+    .scrub-slider { width: 100%; accent-color: #48e0cf; margin: 10px 0 4px; cursor: pointer; }
+
+    /* Concept 7: Dual Lane */
+    .dual-lane { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .lane-col { background: var(--surface); border-radius: 18px; padding: 9px; display: flex; flex-direction: column; gap: 6px; }
+    .lane-item { background: var(--surface-2); border-radius: 12px; padding: 7px 8px; font-size: 10.5px; }
+    .lane-item.dashed { border: 1px dashed var(--ink-dim); background: transparent; }
+
+    /* Concept 8: Dense Ledger */
+    .ledger { background: var(--surface); border-radius: 18px; overflow: hidden; }
+    .ledger-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center; padding: 8px 11px; border-bottom: 1px solid var(--divider); font-size: 11px; }
+    .ledger-row:last-child { border-bottom: 0; }
+
+    /* Concept 9: Filter Chip Stream */
+    .filter-row { display: flex; gap: 5px; flex-wrap: wrap; }
+    .fchip { border: 0; background: var(--surface); color: var(--ink-muted); font: inherit; font-size: 10px; font-weight: 700; padding: 5px 9px; border-radius: 999px; cursor: pointer; }
+    .fchip.active { background: var(--pill-bg); color: var(--pill-ink); }
+
+    /* Concept 10: Stacked 24h Bar */
+    .stack24 { height: 28px; border-radius: 999px; overflow: hidden; display: flex; background: var(--surface); padding: 3px; gap: 2px; }
+    .stack24 button { border: 0; height: 100%; border-radius: 99px; cursor: pointer; padding: 0; }
+
+    /* Concept 11: Now-Centered Split */
+    .now-bar {
+      display: flex; align-items: center; gap: 8px; font-size: 10.5px; font-weight: 800; color: var(--teal-bright);
+    }
+    .now-bar::before, .now-bar::after { content: ""; flex: 1; height: 1.5px; background: var(--teal-bright); opacity: 0.5; }
+
+    /* Concept 12: Journal Narrative */
+    .journal { background: var(--surface); border-radius: 22px; padding: 14px; font-size: 13px; line-height: 1.65; color: var(--ink); }
+    .jchip { background: var(--teal-track); color: var(--teal-bright); padding: 1px 7px; border-radius: 999px; font-weight: 700; font-size: 11.5px; cursor: pointer; }
+    .jchip.purple { background: var(--purple-track); color: var(--purple-bright); }
+    .jchip.amber { background: var(--amber-track); color: var(--amber-bright); }
+
+    /* Concept 13: Transit Map */
+    .metro { background: var(--surface); border-radius: 22px; padding: 12px 14px; }
+    .metro-stop { display: grid; grid-template-columns: 42px 20px 1fr; gap: 6px; align-items: start; min-height: 36px; }
+    .metro-track { position: relative; height: 100%; display: flex; justify-content: center; }
+    .metro-line { position: absolute; top: 8px; bottom: -14px; width: 4px; border-radius: 99px; }
+    .metro-dot { width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--surface); margin-top: 3px; position: relative; z-index: 1; }
+
+    /* Concept 14: Swipe Deck */
+    .deck { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; }
+    .deck-card { flex: 0 0 76%; scroll-snap-align: start; background: var(--surface); border-radius: 22px; padding: 13px; display: flex; flex-direction: column; justify-content: space-between; min-height: 134px; }
+
+    /* Concept 16: Hour Agenda */
+    .agenda { background: var(--surface); border-radius: 20px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+    .ag-row { display: grid; grid-template-columns: 32px 1fr; gap: 8px; align-items: center; min-height: 22px; font-size: 10px; }
+    .ag-block { border-radius: 8px; padding: 4px 8px; font-weight: 700; font-size: 10.5px; color: #fff; }
+    body[data-mode="light"] .ag-block { color: var(--ink); }
+
+    /* Concept 17: Compact 1x2 Tile Grid */
+    .mini-track-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .mt-tile { border-radius: 16px; padding: 9px 10px; background: var(--surface); display: flex; flex-direction: column; gap: 2px; min-height: 54px; justify-content: center; }
+
+    /* Concept 19: Routine Checklist */
+    .chk-row { background: var(--surface); border-radius: 16px; padding: 9px 11px; display: flex; align-items: center; gap: 9px; font-size: 11.5px; }
+    .chk-box { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 900; flex-shrink: 0; }
+    .chk-box.done { background: var(--teal-bright); color: #003530; }
+    .chk-box.todo { border: 2px dashed var(--ink-dim); }
+
+    /* Concept 20: Zen Ticker */
+    .zen-bar { background: var(--surface); border-radius: 18px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+  </style>
+</head>
+<body data-mode="dark" data-layout="grid">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>health ++ — 20 Ways to Design Today's Track</h1>
+        <p>Same approved Google Health M3E top 4×6 section · All 20 are interactive · Pick your favorite number(s)!</p>
+      </div>
+      <div class="ctrl-row">
+        <div class="seg" id="mode-seg">
+          <button class="active" data-mode="dark">Dark</button>
+          <button data-mode="light">Light</button>
+        </div>
+        <div class="seg" id="layout-seg">
+          <button class="active" data-layout="grid">Gallery Grid</button>
+          <button data-layout="focus">Phone Focus</button>
+        </div>
+        <button class="pick-summary" id="pick-summary">Picks: none yet (tap ♥)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="gallery" id="gallery"></main>
+
+  <script>
+    const EVENTS = [
+      { id: "sleep", start: 0, end: 6.9, time: "06:55", range: "23:00–06:55", title: "Sleep", detail: "7h 38m raw · Light 4h, Deep 2h, REM 1h 38m", src: "Fitbit Air · Health Connect", cat: "purple", icon: "☾", type: "recorded", short: "7h 38m" },
+      { id: "routine-am", start: 7, end: 7.5, time: "07:00", range: "07:00", title: "Morning Walk Target", detail: "7,500 steps routine · Stored on device", src: "Local routine", cat: "amber", icon: "◎", type: "planned", short: "Target" },
+      { id: "run", start: 7.5, end: 8, time: "07:30", range: "07:30–08:00", title: "Morning Run", detail: "30 min · 5.0 km · Avg HR 138 bpm", src: "RunCo · Health Connect", cat: "teal", icon: "▶", type: "recorded", short: "5.0 km" },
+      { id: "walk", start: 9.7, end: 10.1, time: "09:46", range: "09:46–10:12", title: "Morning Commute Walk", detail: "1.53 km · 2,176 raw steps", src: "Phone · Health Connect", cat: "teal", icon: "●", type: "recorded", short: "2,176" },
+      { id: "now", start: 12, end: 12, time: "12:00", range: "Now", title: "Midday Snapshot", detail: "8,420 steps · 462 kcal active so far", src: "Health Connect cache", cat: "blue", icon: "◆", type: "recorded", short: "8,420" },
+      { id: "yoga", start: 18, end: 18.75, time: "18:00", range: "18:00–18:45", title: "Evening Yoga", detail: "45 min planned session · Wind down", src: "Planned · Health Connect", cat: "blue", icon: "◇", type: "planned", short: "45 min" },
+      { id: "bed", start: 22.5, end: 23, time: "22:30", range: "22:30", title: "Bedtime Target", detail: "Local sleep schedule · Stored on device", src: "Local routine", cat: "purple", icon: "☾", type: "planned", short: "Target" },
+    ];
+
+    const CAT_VAR = {
+      teal: "var(--teal-bright)",
+      purple: "var(--purple-bright)",
+      amber: "var(--amber-bright)",
+      blue: "var(--blue-bright)",
+    };
+    const CAT_BG = {
+      teal: "var(--teal-icon-bg)",
+      purple: "var(--purple-icon-bg)",
+      amber: "var(--amber-icon-bg)",
+      blue: "var(--blue-icon-bg)",
+    };
+    const CAT_FILL = {
+      teal: "var(--teal-fill)",
+      purple: "var(--purple-fill)",
+      amber: "var(--amber-fill)",
+      blue: "var(--blue-fill)",
+    };
+
+    const picks = new Set();
+
+    function miniTopHtml() {
+      return `
+        <div class="mini-top">
+          <div class="mini-hdr"><strong>Today</strong><span class="mini-edit">✎ Edit</span></div>
+          <div class="mini-large-row">
+            <div class="mini-lg">
+              <span class="lbl">Steps</span>
+              <span class="val">8,420</span>
+              <div class="mini-bars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
+            <div class="mini-lg ring">
+              <div class="mini-donut">80%</div>
+              <div><div class="lbl">Intensity</div><div class="val" style="font-size:13px">48 min</div></div>
+            </div>
+          </div>
+          <div class="mini-small-row">
+            <div class="mini-sm purple"><span>Sleep</span><b>7h 38m</b></div>
+            <div class="mini-sm teal"><span>Steps</span><b>8,420</b></div>
+            <div class="mini-sm amber"><span>Active</span><b>462 cal</b></div>
+          </div>
+          <div class="mini-quick"><span>Explore</span><span>Sources</span></div>
+        </div>`;
+    }
+
+    const CONCEPTS = [
+      { n: 1, title: "M3E Upgraded Spine", desc: "Classic vertical solid/dashed timeline inside a rounded Google Health card, tap any node to expand source & details." },
+      { n: 2, title: "24h Horizontal Ribbon", desc: "Scrollable time chips left-to-right; tap a chip to inspect full raw Health Connect record underneath." },
+      { n: 3, title: "Bento Feed Cards", desc: "Rounded Google Health-style moment cards with tinted category icon badges; tap to expand inline." },
+      { n: 4, title: "Summary Pills + Moments", desc: "Compact 3-pill daily tally bar (Logged · Workouts · Upcoming) above clean chronological rows." },
+      { n: 5, title: "Collapsible Day Chapters", desc: "Morning, Midday & Evening accordion folders with counts so the screen stays calm & scannable." },
+      { n: 6, title: "Interactive Time Scrubber", desc: "Drag a 00:00–23:59 slider to scrub smoothly through your day's synced records & upcoming targets." },
+      { n: 7, title: "Dual-Lane Split", desc: "Left column = Recorded Health Connect history; Right column = Planned workouts & local routines." },
+      { n: 8, title: "Dense Tabular Ledger", desc: "Ultra-compact time-aligned rows for power users who want every raw timestamp visible at once." },
+      { n: 9, title: "Category Filter Stream", desc: "Tap filter chips (All · Sleep · Workouts · Planned) to slice Today's Track live." },
+      { n: 10, title: "Stacked 24h Day Bar", desc: "One pill-shaped 24-hour color-blocked bar above a live inspector card — tap any segment!" },
+      { n: 11, title: "Now-Centered Split", desc: "Glowing NOW · 12:00 anchor in the middle; Earlier Today above, upcoming dashed items below." },
+      { n: 12, title: "Deterministic Day Story", desc: "Calm human-readable summary sentence built 100% locally from raw HC facts (zero AI/network!)." },
+      { n: 13, title: "Transit / Metro Line", desc: "Bold colored subway route line with station stops and category-coded transfers." },
+      { n: 14, title: "Horizontal Moment Deck", desc: "Swipeable snap cards (Sleep → Run → Walk → Yoga) matching the top pager feel." },
+      { n: 15, title: "Activity Curve + Event Pins", desc: "All-day raw activity curve SVG with tappable event pin dots revealing each moment below." },
+      { n: 16, title: "Hour Block Agenda", desc: "Calendar-style hour rows with tinted proportional blocks for sleep, workouts, and planned sessions." },
+      { n: 17, title: "Matching 1×2 Tile Grid", desc: "Uses the exact same 1×2 metric-box-small card rhythm as the top section for total visual harmony." },
+      { n: 18, title: "24-Hour Radial Clock Dial", desc: "Circular watch-face ring plotting Sleep, Workouts & Planned arcs — tap any legend chip to inspect." },
+      { n: 19, title: "Checklist + Routine Status", desc: "Recorded HC items auto-check off with scalloped teal ticks; planned items wait as dashed rings." },
+      { n: 20, title: "Quiet Zen Ticker Drawer", desc: "1-line collapsed summary (4 logged · Next: Yoga 18:00) that expands into the full track on tap." },
+    ];
+
+    function buildConceptBody(n) {
+      if (n === 1) {
+        return `
+          <div class="tz-kicker"><span>Today's Track</span><span>4 logged · 3 upcoming</span></div>
+          <div class="spine-wrap">
+            ${EVENTS.slice(0, 6).map(e => `
+              <div class="spine-row ${e.type} clickable" data-expand="c1-${e.id}">
+                <div class="spine-rail"><span class="spine-dot" style="${e.type==='recorded'?`background:${CAT_VAR[e.cat]}`:''}"></span></div>
+                <div class="${e.type==='planned'?'faded':''}">
+                  <div style="font-size:11.5px;font-weight:700">${e.time} · ${e.title}</div>
+                  <div style="font-size:10.5px" class="muted">${e.detail}</div>
+                  <div class="expand-box" id="c1-${e.id}" hidden>Source: <b>${e.src}</b> · Window: ${e.range}</div>
+                </div>
+              </div>`).join("")}
+          </div>`;
+      }
+      if (n === 2) {
+        return `
+          <div class="tz-kicker"><span>Today's Track</span><span>Tap a moment</span></div>
+          <div class="ribbon-scroll">
+            ${EVENTS.map((e, i) => `
+              <div class="ribbon-chip ${i===2?'active':''} ${e.type==='planned'?'faded':''}" data-c2="${i}">
+                <span class="muted" style="font-size:9.5px">${e.time}</span>
+                <b style="color:${CAT_VAR[e.cat]}">${e.icon} ${e.title.split(' ')[0]}</b>
+                <span style="font-size:10px">${e.short}</span>
+              </div>`).join("")}
+          </div>
+          <div class="ribbon-detail" id="c2-detail">
+            <span class="pill-tag teal">07:30–08:00 · Recorded</span>
+            <div style="font-size:15px;font-weight:700;margin:6px 0 3px">Morning Run</div>
+            <div class="muted" style="font-size:11.5px">30 min · 5.0 km · Avg HR 138 bpm</div>
+            <div class="muted" style="font-size:10px;margin-top:6px">Source: RunCo · Health Connect</div>
+          </div>`;
+      }
+      if (n === 3) {
+        return `
+          <div class="tz-kicker"><span>Today's Track</span><span>Tap to inspect</span></div>
+          ${EVENTS.slice(0, 4).map(e => `
+            <div class="feed-card clickable ${e.type==='planned'?'faded':''}" data-expand="c3-${e.id}">
+              <div class="feed-ico" style="background:${CAT_BG[e.cat]};color:${CAT_VAR[e.cat]}">${e.icon}</div>
+              <div style="flex:1;min-width:0">
+                <div style="display:flex;justify-content:space-between;font-size:10px" class="muted"><span>${e.range}</span><span>${e.type==='planned'?'Upcoming':'Synced'}</span></div>
+                <div style="font-size:12.5px;font-weight:700;margin-top:1px">${e.title}</div>
+                <div style="font-size:10.5px" class="muted">${e.detail}</div>
+                <div class="expand-box" id="c3-${e.id}" hidden>Origin: <b>${e.src}</b></div>
+              </div>
+            </div>`).join("")}`;
+      }
+      if (n === 4) {
+        return `
+          <div class="tz-kicker"><span>Today's Track</span><span>Live tally</span></div>
+          <div class="sum-pills">
+            <div class="sum-pill"><span class="muted">Logged</span><b style="color:var(--teal-bright)">4</b></div>
+            <div class="sum-pill"><span class="muted">Workouts</span><b style="color:var(--amber-bright)">1</b></div>
+            <div class="sum-pill"><span class="muted">Upcoming</span><b style="color:var(--blue-bright)">3</b></div>
+          </div>
+          <div class="spine-wrap" style="display:flex;flex-direction:column;gap:8px">
+            ${EVENTS.slice(0, 4).map(e => `
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px" class="${e.type==='planned'?'faded':''}">
+                <span><b style="color:${CAT_VAR[e.cat]}">${e.time}</b> · ${e.title}</span>
+                <span class="pill-tag ${e.cat}">${e.short}</span>
+              </div>`).join("")}
+          </div>`;
+      }
+      if (n === 5) {
+        const groups = [
+          { label: "Morning (00:00–12:00)", open: true, items: EVENTS.slice(0, 4) },
+          { label: "Midday (12:00–17:00)", open: false, items: EVENTS.slice(4, 5) },
+          { label: "Evening (17:00–24:00)", open: false, items: EVENTS.slice(5) },
+        ];
+        return `
+          <div class="tz-kicker"><span>Today's Track</span><span>3 chapters</span></div>
+          ${groups.map((g, gi) => `
+            <div class="chap">
+              <div class="chap-hdr clickable" data-expand="c5-${gi}">
+                <span>${g.label}</span><span class="pill-tag">${g.items.length}</span>
+              </div>
+              <div class="chap-body" id="c5-${gi}" ${g.open?'':'hidden'}>
+                ${g.items.map(e => `<div style="font-size:11px;display:flex;justify-content:space-between" class="${e.type==='planned'?'faded':''}"><span><b style="color:${CAT_VAR[e.cat]}">${e.time}</b> ${e.title}</span><span class="muted">${e.short}</span></div>`).join("")}
+              </div>
+            </div>`).join("")}`;
+      }
+      if (n === 6) {
+        return `
+          <div class="tz-kicker"><span>Time Scrubber</span><span id="c6-time">07:30</span></div>
+          <div class="scrub-card">
+            <div id="c6-view">
+              <span class="pill-tag teal">07:30–08:00 · Recorded</span>
+              <div style="font-size:16px;font-weight:700;margin-top:6px">Morning Run</div>
+              <div class="muted" style="font-size:11.5px;margin-top:2px">30 min · 5.0 km · Avg HR 138 bpm</div>
+            </div>
+            <input class="scrub-slider" type="range" min="0" max="6" value="2" data-c6>
+            <div style="display:flex;justify-content:space-between;font-size:9.5px" class="muted"><span>06:55</span><span>12:00</span><span>22:30</span></div>
+          </div>`;
+      }
+      if (n === 7) {
+        const rec = EVENTS.filter(e => e.type === "recorded");
+        const pln = EVENTS.filter(e => e.type === "planned");
+        return `
+          <div class="tz-kicker"><span>Recorded vs Planned</span><span>Split lane</span></div>
+          <div class="dual-lane">
+            <div class="lane-col">
+              <div style="font-size:10px;font-weight:800;color:var(--teal-bright)">SYNCED (${rec.length})</div>
+              ${rec.slice(0, 3).map(e => `<div class="lane-item"><b>${e.time}</b> ${e.title}<div class="muted" style="font-size:9.5px">${e.short}</div></div>`).join("")}
+            </div>
+            <div class="lane-col">
+              <div style="font-size:10px;font-weight:800;color:var(--blue-bright)">UPCOMING (${pln.length})</div>
+              ${pln.map(e => `<div class="lane-item dashed faded"><b>${e.time}</b> ${e.title}<div class="muted" style="font-size:9.5px">${e.short}</div></div>`).join("")}
+            </div>
+          </div>`;
+      }
+      if (n === 8) {
+        return `
+          <div class="tz-kicker"><span>Day Ledger</span><span>Raw timestamps</span></div>
+          <div class="ledger">
+            ${EVENTS.slice(0, 6).map(e => `
+              <div class="ledger-row ${e.type==='planned'?'faded':''}">
+                <b style="color:${CAT_VAR[e.cat]}">${e.time}</b>
+                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${e.title}</span>
+                <span class="pill-tag">${e.short}</span>
+              </div>`).join("")}
+          </div>`;
+      }
+      if (n === 9) {
+        return `
+          <div class="tz-kicker"><span>Today's Track</span><span>Filter</span></div>
+          <div class="filter-row" data-c9-group>
+            <button class="fchip active" data-f="all">All</button>
+            <button class="fchip" data-f="purple">Sleep</button>
+            <button class="fchip" data-f="teal">Activity</button>
+            <button class="fchip" data-f="planned">Planned</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px" id="c9-list">
+            ${EVENTS.slice(0, 5).map(e => `<div class="feed-card" data-cat="${e.cat}" data-type="${e.type}" style="padding:8px 10px;border-radius:14px"><span style="color:${CAT_VAR[e.cat]};font-weight:800;font-size:11px">${e.time}</span><div style="font-size:11.5px;flex:1"><b>${e.title}</b> <span class="muted">· ${e.short}</span></div></div>`).join("")}
+          </div>`;
+      }
+      if (n === 10) {
+        return `
+          <div class="tz-kicker"><span>24h Day Bar</span><span>Tap a segment</span></div>
+          <div class="stack24">
+            <button style="flex:29;background:var(--purple-bright)" data-c10="0" title="Sleep"></button>
+            <button style="flex:6;background:var(--teal-bright)" data-c10="2" title="Run"></button>
+            <button style="flex:5;background:var(--teal-fill)" data-c10="3" title="Walk"></button>
+            <button style="flex:12;background:var(--surface-2)" data-c10="4" title="Now"></button>
+            <button style="flex:8;background:var(--blue-track);border:1px dashed var(--blue-bright)" data-c10="5" title="Yoga"></button>
+            <button style="flex:10;background:var(--purple-track);border:1px dashed var(--purple-bright)" data-c10="6" title="Bedtime"></button>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:9.5px" class="muted"><span>00:00</span><span>12:00</span><span>24:00</span></div>
+          <div class="ribbon-detail" id="c10-detail">
+            <span class="pill-tag purple">23:00–06:55 · Sleep</span>
+            <div style="font-size:14px;font-weight:700;margin-top:5px">7h 38m raw sleep</div>
+            <div class="muted" style="font-size:10.5px">Light 4h · Deep 2h · REM 1h 38m</div>
+          </div>`;
+      }
+      if (n === 11) {
+        return `
+          <div class="tz-kicker"><span>Now-Centered</span><span>Live anchor</span></div>
+          <div class="spine-wrap" style="display:flex;flex-direction:column;gap:7px">
+            <div style="font-size:11px;display:flex;justify-content:space-between"><span>06:55 Sleep</span><span class="muted">7h 38m</span></div>
+            <div style="font-size:11px;display:flex;justify-content:space-between"><span>07:30 Morning Run</span><span class="muted">5.0 km</span></div>
+            <div style="font-size:11px;display:flex;justify-content:space-between"><span>09:46 Commute Walk</span><span class="muted">2,176</span></div>
+            <div class="now-bar">NOW · 12:00 PM</div>
+            <div style="font-size:11px;display:flex;justify-content:space-between" class="faded"><span>18:00 Evening Yoga</span><span>45 min</span></div>
+            <div style="font-size:11px;display:flex;justify-content:space-between" class="faded"><span>22:30 Bedtime Target</span><span>Local</span></div>
+          </div>`;
+      }
+      if (n === 12) {
+        return `
+          <div class="tz-kicker"><span>Today's Story</span><span>100% local template</span></div>
+          <div class="journal">
+            You slept <span class="jchip purple clickable" data-expand="c12-note">7h 38m</span> waking at 06:55, ran <span class="jchip clickable" data-expand="c12-note">5.0 km</span> at 07:30, and walked <span class="jchip amber clickable" data-expand="c12-note">2,176 steps</span> on your morning commute. Coming up: <span class="jchip" style="background:var(--blue-track);color:var(--blue-bright)">Evening Yoga 18:00</span>.
+            <div class="expand-box" id="c12-note" hidden>Zero AI / zero cloud — formatted strictly from raw Health Connect cache records (<code>INV-1</code>, <code>INV-3</code>).</div>
+          </div>`;
+      }
+      if (n === 13) {
+        return `
+          <div class="tz-kicker"><span>Day Transit Line</span><span>Route view</span></div>
+          <div class="metro">
+            ${EVENTS.slice(0, 5).map((e, i) => `
+              <div class="metro-stop ${e.type==='planned'?'faded':''}">
+                <span class="muted" style="font-size:10px;padding-top:2px">${e.time}</span>
+                <div class="metro-track">${i<4?`<span class="metro-line" style="background:${CAT_VAR[e.cat]}"></span>`:''}<span class="metro-dot" style="background:${CAT_VAR[e.cat]}"></span></div>
+                <div style="font-size:11.5px;padding-bottom:8px"><b>${e.title}</b><div class="muted" style="font-size:10px">${e.short} · ${e.src.split('·')[0]}</div></div>
+              </div>`).join("")}
+          </div>`;
+      }
+      if (n === 14) {
+        return `
+          <div class="tz-kicker"><span>Moment Deck</span><span>Swipe horizontally →</span></div>
+          <div class="deck">
+            ${EVENTS.slice(0, 5).map(e => `
+              <div class="deck-card ${e.type==='planned'?'faded':''}" style="border-top:3px solid ${CAT_VAR[e.cat]}">
+                <span class="pill-tag ${e.cat}">${e.time} · ${e.type}</span>
+                <div>
+                  <div style="font-size:16px;font-weight:700;margin-top:8px">${e.icon} ${e.title}</div>
+                  <div class="muted" style="font-size:11px;margin-top:3px">${e.detail}</div>
+                </div>
+                <div class="muted" style="font-size:9.5px">${e.src}</div>
+              </div>`).join("")}
+          </div>`;
+      }
+      if (n === 15) {
+        return `
+          <div class="tz-kicker"><span>Day Curve + Pins</span><span>Tap pins</span></div>
+          <div class="scrub-card" style="padding:12px">
+            <svg viewBox="0 0 300 84" style="width:100%;height:84px;display:block">
+              <path d="M0,70 C30,72 55,68 78,66 C92,50 98,14 114,22 C130,30 144,48 168,38 C190,30 220,56 260,60 L300,66" fill="none" stroke="var(--teal-bright)" stroke-width="2.5"/>
+              <circle class="clickable" cx="55" cy="68" r="7" fill="var(--purple-bright)" data-c15="0"/>
+              <circle class="clickable" cx="104" cy="24" r="7" fill="var(--teal-bright)" data-c15="2"/>
+              <circle class="clickable" cx="168" cy="38" r="7" fill="var(--teal-bright)" data-c15="3"/>
+              <circle class="clickable" cx="242" cy="58" r="7" fill="var(--blue-bright)" data-c15="5"/>
+            </svg>
+            <div id="c15-detail" style="font-size:11.5px;margin-top:6px"><b>07:30 Morning Run</b> <span class="muted">· 30 min · 5.0 km</span></div>
+          </div>`;
+      }
+      if (n === 16) {
+        const rows = [
+          { h: "06a", label: "Sleep ends · 7h 38m", bg: "var(--purple-fill)" },
+          { h: "07a", label: "Morning Run · 5.0 km", bg: "var(--teal-fill)" },
+          { h: "09a", label: "Commute Walk · 2,176", bg: "var(--teal-track)" },
+          { h: "12p", label: "Midday · 8,420 steps", bg: "var(--surface-2)" },
+          { h: "06p", label: "Planned: Evening Yoga", bg: "var(--blue-track)" },
+        ];
+        return `
+          <div class="tz-kicker"><span>Day Agenda</span><span>Hour blocks</span></div>
+          <div class="agenda">
+            ${rows.map(r => `<div class="ag-row"><span class="muted">${r.h}</span><div class="ag-block" style="background:${r.bg}">${r.label}</div></div>`).join("")}
+          </div>`;
+      }
+      if (n === 17) {
+        return `
+          <div class="tz-kicker"><span>Today's Track</span><span>Matching 1×2 tiles</span></div>
+          <div class="mini-track-grid">
+            ${EVENTS.slice(0, 6).map(e => `
+              <div class="mt-tile ${e.type==='planned'?'faded':''}" style="background:${e.type==='planned'?'var(--surface)':CAT_BG[e.cat]};border:${e.type==='planned'?'1px dashed var(--ink-dim)':'none'}">
+                <span style="font-size:9.5px;color:${CAT_VAR[e.cat]};font-weight:800">${e.time}</span>
+                <b style="font-size:11.5px">${e.title.split(' ')[0]}</b>
+                <span class="muted" style="font-size:10px">${e.short}</span>
+              </div>`).join("")}
+          </div>`;
+      }
+      if (n === 18) {
+        return `
+          <div class="tz-kicker"><span>24h Clock Dial</span><span>Tap legend</span></div>
+          <div class="scrub-card" style="display:flex;align-items:center;gap:12px">
+            <svg viewBox="0 0 110 110" style="width:108px;height:108px;flex-shrink:0">
+              <circle cx="55" cy="55" r="42" fill="none" stroke="var(--surface-2)" stroke-width="11"/>
+              <circle cx="55" cy="55" r="42" fill="none" stroke="var(--purple-bright)" stroke-width="11" stroke-dasharray="78 264" transform="rotate(-105 55 55)" stroke-linecap="round"/>
+              <circle cx="55" cy="55" r="42" fill="none" stroke="var(--teal-bright)" stroke-width="11" stroke-dasharray="22 264" transform="rotate(20 55 55)" stroke-linecap="round"/>
+              <circle cx="55" cy="55" r="42" fill="none" stroke="var(--blue-bright)" stroke-width="11" stroke-dasharray="18 264" transform="rotate(175 55 55)" stroke-linecap="round" opacity="0.65"/>
+              <text x="55" y="59" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="800">12:00</text>
+            </svg>
+            <div style="font-size:10.5px;display:flex;flex-direction:column;gap:5px">
+              <div class="clickable" data-c18="0"><b style="color:var(--purple-bright)">●</b> Sleep · 7h 38m</div>
+              <div class="clickable" data-c18="2"><b style="color:var(--teal-bright)">●</b> Run · 07:30</div>
+              <div class="clickable" data-c18="5"><b style="color:var(--blue-bright)">○</b> Yoga · 18:00</div>
+              <div id="c18-detail" class="muted" style="font-size:9.5px;margin-top:2px">Raw HC arcs plotted on 24h ring</div>
+            </div>
+          </div>`;
+      }
+      if (n === 19) {
+        return `
+          <div class="tz-kicker"><span>Day Checklist</span><span>Auto-checked by HC</span></div>
+          ${EVENTS.slice(0, 5).map(e => `
+            <div class="chk-row ${e.type==='planned'?'faded':''}">
+              <span class="chk-box ${e.type==='recorded'?'done':'todo'}">${e.type==='recorded'?'✓':''}</span>
+              <div style="flex:1"><b>${e.title}</b><div class="muted" style="font-size:10px">${e.time} · ${e.short}</div></div>
+              <span class="pill-tag ${e.cat}">${e.type==='recorded'?'Synced':'Next'}</span>
+            </div>`).join("")}`;
+      }
+      return `
+        <div class="tz-kicker"><span>Today's Track</span><span>Minimal mode</span></div>
+        <div class="zen-bar clickable" data-expand="c20-drawer">
+          <span><b>4 logged</b> <span class="muted">· Next: Yoga 18:00</span></span>
+          <span class="pill-tag teal">Expand ▾</span>
+        </div>
+        <div id="c20-drawer" hidden class="spine-wrap" style="display:flex;flex-direction:column;gap:6px">
+          ${EVENTS.slice(0, 5).map(e => `<div style="font-size:11px;display:flex;justify-content:space-between" class="${e.type==='planned'?'faded':''}"><span><b>${e.time}</b> ${e.title}</span><span class="muted">${e.short}</span></div>`).join("")}
+        </div>`;
+    }
+
+    const gallery = document.getElementById("gallery");
+    gallery.innerHTML = CONCEPTS.map(c => `
+      <article class="concept-card" id="card-${c.n}">
+        <div class="concept-meta">
+          <div>
+            <span class="concept-num">#${c.n}</span><h2>${c.title}</h2>
+            <p>${c.desc}</p>
+          </div>
+          <button class="pick-btn" data-pick="${c.n}">♥ Pick</button>
+        </div>
+        <div class="phone">
+          ${miniTopHtml()}
+          <div class="track-zone">${buildConceptBody(c.n)}</div>
+        </div>
+      </article>`).join("");
+
+    // Wire expandables
+    document.querySelectorAll("[data-expand]").forEach(el => {
+      el.addEventListener("click", () => {
+        const target = document.getElementById(el.dataset.expand);
+        if (target) target.hidden = !target.hidden;
+      });
+    });
+
+    // Concept 2 ribbon selector
+    document.querySelectorAll("[data-c2]").forEach(chip => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("[data-c2]").forEach(x => x.classList.remove("active"));
+        chip.classList.add("active");
+        const e = EVENTS[Number(chip.dataset.c2)];
+        document.getElementById("c2-detail").innerHTML = `
+          <span class="pill-tag ${e.cat}">${e.range} · ${e.type}</span>
+          <div style="font-size:15px;font-weight:700;margin:6px 0 3px">${e.title}</div>
+          <div class="muted" style="font-size:11.5px">${e.detail}</div>
+          <div class="muted" style="font-size:10px;margin-top:6px">Source: ${e.src}</div>`;
+      });
+    });
+
+    // Concept 6 slider scrubber
+    const c6 = document.querySelector("[data-c6]");
+    if (c6) {
+      c6.addEventListener("input", () => {
+        const e = EVENTS[Number(c6.value)];
+        document.getElementById("c6-time").textContent = e.time;
+        document.getElementById("c6-view").innerHTML = `
+          <span class="pill-tag ${e.cat}">${e.range} · ${e.type}</span>
+          <div style="font-size:16px;font-weight:700;margin-top:6px">${e.title}</div>
+          <div class="muted" style="font-size:11.5px;margin-top:2px">${e.detail}</div>`;
+      });
+    }
+
+    // Concept 9 filter chips
+    document.querySelectorAll("[data-c9-group] .fchip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-c9-group] .fchip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const f = btn.dataset.f;
+        document.querySelectorAll("#c9-list > div").forEach(row => {
+          const show = f === "all" || (f === "planned" ? row.dataset.type === "planned" : row.dataset.cat === f);
+          row.style.display = show ? "flex" : "none";
+        });
+      });
+    });
+
+    // Concept 10, 15, 18 interactive details
+    document.querySelectorAll("[data-c10]").forEach(b => {
+      b.addEventListener("click", () => {
+        const e = EVENTS[Number(b.dataset.c10)];
+        document.getElementById("c10-detail").innerHTML = `
+          <span class="pill-tag ${e.cat}">${e.range} · ${e.title}</span>
+          <div style="font-size:14px;font-weight:700;margin-top:5px">${e.short}</div>
+          <div class="muted" style="font-size:10.5px">${e.detail}</div>`;
+      });
+    });
+    document.querySelectorAll("[data-c15]").forEach(dot => {
+      dot.addEventListener("click", () => {
+        const e = EVENTS[Number(dot.dataset.c15)];
+        document.getElementById("c15-detail").innerHTML = `<b>${e.time} ${e.title}</b> <span class="muted">· ${e.detail}</span>`;
+      });
+    });
+    document.querySelectorAll("[data-c18]").forEach(item => {
+      item.addEventListener("click", () => {
+        const e = EVENTS[Number(item.dataset.c18)];
+        document.getElementById("c18-detail").textContent = `${e.range} — ${e.detail}`;
+      });
+    });
+
+    // Pick buttons
+    const pickSummary = document.getElementById("pick-summary");
+    document.querySelectorAll("[data-pick]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const n = Number(btn.dataset.pick);
+        if (picks.has(n)) picks.delete(n); else picks.add(n);
+        document.getElementById(`card-${n}`).classList.toggle("picked", picks.has(n));
+        btn.textContent = picks.has(n) ? "✓ Picked" : "♥ Pick";
+        const sorted = [...picks].sort((a, b) => a - b);
+        pickSummary.textContent = sorted.length ? `Picked: #${sorted.join(", #")}` : "Picks: none yet (tap ♥)";
+      });
+    });
+    pickSummary.addEventListener("click", () => {
+      const sorted = [...picks].sort((a, b) => a - b);
+      if (sorted.length && navigator.clipboard) {
+        navigator.clipboard.writeText(`I like Today's Track concepts: #${sorted.join(", #")}`);
+        pickSummary.textContent = `Copied: #${sorted.join(", #")}`;
+        setTimeout(() => { pickSummary.textContent = `Picked: #${sorted.join(", #")}`; }, 1500);
+      }
+    });
+
+    // Mode & layout toggles
+    document.querySelectorAll("#mode-seg button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.mode = btn.dataset.mode;
+        document.querySelectorAll("#mode-seg button").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+    document.querySelectorAll("#layout-seg button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.layout = btn.dataset.layout;
+        document.querySelectorAll("#layout-seg button").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+  </script>
+</body>
+</html>

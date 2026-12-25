@@ -115,15 +115,17 @@ data class TodaySnapshot(
 data class TodayUiState(
     val dateLabel: String = "",
     val pages: List<List<TodayMetricValue>> = emptyList(),
+    val focusLayout: List<FocusBoxPlacement> = FocusGridCatalog.defaultLayout(),
+    val metricsByKey: Map<String, TodayMetricValue> = emptyMap(),
     val pinnedKeys: List<String> = TodayMetricCatalog.defaultPinnedKeys,
-    val allPinnedCount: Int = TodayMetricCatalog.defaultPinnedKeys.size,
+    val allPinnedCount: Int = FocusGridCatalog.defaultLayout().size,
     val isEditing: Boolean = false,
     val pickerPool: List<TodayMetricDefinition> = TodayMetricCatalog.definitions,
     val trackRows: List<TodayTrackRow> = emptyList(),
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
-    val minPinnedCount: Int = TodayMetricCatalog.MIN_PINNED_COUNT,
+    val minPinnedCount: Int = 1,
     val routineTargets: List<TodayTrackRoutineTarget> = emptyList(),
 ) {
-    val pageCount: Int get() = pages.size
+    val pageCount: Int get() = FocusGridCatalog.pageCount(focusLayout)
 }

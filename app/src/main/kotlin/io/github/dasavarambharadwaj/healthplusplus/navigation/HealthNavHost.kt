@@ -84,6 +84,8 @@ fun HealthNavHost(
     appStateRepository: AppStateRepository,
     modifier: Modifier = Modifier,
     syncChangeNotifier: SyncChangeNotifier? = null,
+    isSyncing: Boolean = false,
+    onRequestSync: () -> Unit = {},
     dispatchers: DispatcherProvider = DefaultDispatcherProvider(),
     onOpenRationale: () -> Unit = {},
     onReopenOnboarding: () -> Unit = {},
@@ -176,8 +178,35 @@ fun HealthNavHost(
                     state = todayState,
                     onToggleEdit = todayViewModel::toggleEditMode,
                     onTogglePinned = todayViewModel::togglePinned,
+                    onToggleFocusBox = todayViewModel::toggleFocusBox,
+                    onRemoveFocusBox = todayViewModel::removeFocusBox,
+                    onMoveFocusBox = todayViewModel::moveFocusBox,
+                    onReplaceFocusLayout = todayViewModel::replaceFocusLayout,
                     onOpenWorkoutDetail = { recordId ->
                         navController.navigate(HealthRoutes.workout(recordId))
+                    },
+                    isRefreshing = isSyncing,
+                    onRefresh = {
+                        onRequestSync()
+                        todayViewModel.refresh()
+                    },
+                    onOpenExplore = {
+                        navController.navigate(HealthRoutes.EXPLORE) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenSources = {
+                        navController.navigate(HealthRoutes.YOU) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     },
                     trackFocusToken = trackFocusToken,
                     onTrackFocusHandled = { handledToken ->

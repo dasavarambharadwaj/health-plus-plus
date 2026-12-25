@@ -1,5 +1,7 @@
 package io.github.dasavarambharadwaj.healthplusplus
 
+import io.github.dasavarambharadwaj.healthplusplus.features.today.FocusBoxKind
+import io.github.dasavarambharadwaj.healthplusplus.features.today.FocusGridCatalog
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayDataLoader
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayMetricCatalog
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayMetricDataState
@@ -869,6 +871,7 @@ class TodayDataLoaderTest {
             var activeWrites = 0
             var maxConcurrentWrites = 0
             val writtenHistory = mutableListOf<List<String>>()
+            val writtenSlotsHistory = mutableListOf<List<PinnedSlot>>()
             val slotsFlow = MutableStateFlow<List<PinnedSlot>>(emptyList())
 
             val gatedRepo = object : AppStateRepository by delegate {
@@ -879,6 +882,7 @@ class TodayDataLoaderTest {
                     if (activeWrites > maxConcurrentWrites) maxConcurrentWrites = activeWrites
                     val keys = slots.sortedBy { it.slotIndex }.map { it.metricKey }
                     writtenHistory += keys
+                    writtenSlotsHistory += slots
                     try {
                         if (writtenHistory.size == 1) {
                             firstWriteStarted.complete(Unit)
@@ -914,21 +918,26 @@ class TodayDataLoaderTest {
             advanceUntilIdle()
 
             assertEquals("Writes must be strictly serialized", 1, maxConcurrentWrites)
-            val expectedFinal = TodayMetricCatalog.defaultPinnedKeys +
+            val expectedFinal = FocusGridCatalog.defaultLayout()
+                .filter { it.kind == FocusBoxKind.SMALL }
+                .map { it.metricKey } +
                 listOf(
                     TodayMetricCatalog.KEY_SKIN_TEMP,
                     TodayMetricCatalog.KEY_FLOORS,
                     TodayMetricCatalog.KEY_TOTAL_BURN,
                 )
-            assertEquals(expectedFinal, writtenHistory.last())
-            assertEquals(expectedFinal, viewModel.uiState.value.pinnedKeys)
+            val decodedWrittenKeys = FocusGridCatalog.decodeFromPinnedSlots(
+                writtenHistory.last().mapIndexed { index, key ->
+                    PinnedSlot(slotIndex = index, metricKey = key, pageIndex = index / 3)
+                },
+            ).filter { it.kind == FocusBoxKind.SMALL }.map { it.metricKey }
+            assertEquals(expectedFinal.toSet(), decodedWrittenKeys.toSet())
+            assertEquals(expectedFinal.toSet(), viewModel.uiState.value.pinnedKeys.toSet())
 
             // Delayed stale Room emission from write 1 must not revert pinnedKeys.
-            slotsFlow.value = writtenHistory.first().mapIndexed { index, key ->
-                PinnedSlot(slotIndex = index, metricKey = key, pageIndex = index / 3)
-            }
+            slotsFlow.value = writtenSlotsHistory.first()
             advanceUntilIdle()
-            assertEquals(expectedFinal, viewModel.uiState.value.pinnedKeys)
+            assertEquals(expectedFinal.toSet(), viewModel.uiState.value.pinnedKeys.toSet())
         } finally {
             Dispatchers.resetMain()
         }

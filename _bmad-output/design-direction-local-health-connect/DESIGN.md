@@ -1,6 +1,6 @@
 ---
-name: Local Health Connect (Material You Expressive — Calm Top Carousel + Track Spine)
-description: Monochrome Material 3 Expressive visual system combining Android wallpaper dynamic colors, a swipeable 3-slot HorizontalPager carousel using 3 calm text-first display rules, and an open-canvas Today's Track timeline spine with grayed-out planned items.
+name: Local Health Connect (Material 3 Expressive — Google Health Focus Grid + Track Spine)
+description: Material 3 Expressive visual system combining Android wallpaper dynamic colors, expressive motion physics, a swipeable Google Health-style Focus top grid (2x2 widget cards + 1x2 compact number tiles), and an open-canvas Today's Track timeline spine with grayed-out planned items.
 colors:
   surface-base: '#F4F7F0'
   surface-container: '#E6EEDB'
@@ -81,11 +81,13 @@ components:
 
 This app presents local Google Health Connect data with calm, text-first **Material You Expressive** clarity (`Jetpack Compose` + `Material 3` + `Jetpack Glance`):
 
-1. **Paged 3-Slot Top Metrics Carousel (`HorizontalPager`):** Displays 3 breathable columns per page with pill-shaped dot indicators underneath and **no banner or readiness pill beneath the carousel**. Every metric follows **3 calm display rules** (maximum 2 numbers + 1 label per slot):
-   - **Thin Goal % Ring:** Only for additive daily goals (`Steps`, `Active Burn`, `Distance`, `Intensity`, `Floors`, `Elevation`, optional `Water`) — `%` centered inside a `56dp` (`5dp` stroke) ring, count and label underneath.
-   - **Value + Score / Pair:** For sessions and splits (`Sleep`: `7h 38m` + `82 score`, `Total Burn`: `2,140` + `kcal total`, `Last Workout`, `Planned Workout`) — bold value on top, secondary score/unit and label below.
-   - **Pure Number:** For physiological vitals and body metrics (`HRV`: `68 ms`, `Resting HR`: `52 bpm`, `Heart Rate`: `48–146 bpm`, `Blood O2`: `98%`, `Blood Pressure`: `116/74 mmHg`, `VO2 Max`, `Weight`, etc.) — clean oversized value in primary hue, unit and label underneath.
-2. **Today's Track (Open Canvas Timeline Spine):** Flows chronologically below the top divider with generous `18dp` row spacing and crisp 2-line entries (`time · title` + short detail line). Upcoming planned workouts (`PlannedExerciseSessionRecord`) and local routine targets (e.g., `Sleep Target` from app settings) render grayed out at ~`50%` opacity on a dashed spine with hollow dashed nodes.
+1. **Google Health M3E Fixed 6-Row Focus Grid (`HorizontalPager`):** Locked `417dp` page height across every page (zero jumping on swipe), modeled on [google-health-m3e-prototype.html](google-health-m3e-prototype.html):
+   - **Standard Page (Page 1):** Top 3 rows hold **2 Large `3×2` cards side-by-side** (`204dp` tall = `3 × 62dp + 2 × 9dp`, `26dp` radius — 7-day bar card or giant thick circular ring with overflow `+X%` pill), and bottom 3 rows hold **6 Small `1×2` tiles** (`62dp` tall, `18dp` radius).
+   - **Expanded Pages (Pages 2+):** Fixed **6 rows × 2 cols = 12 Small `1×2` slots** — empty slots remain visibly reserved (`surfaceEmpty`).
+   - **Small `1×2` Tile:** Inline horizontal progress fill across category-tinted track (teal activity, amber intensity, purple sleep, blue clinical, neutral vitals), pill/circle/starburst icon badge, label, bold `tnum` value, and `"No data"` muted fallback.
+   - **Full-Screen `Edit focus` Picker:** `← Edit focus · Save` with `Large (3×2)` and `Small (1×2)` 2-column pickers, blue `+` badges, and dimmed already-added tiles.
+   - **Read-Only Quick Strip:** `↻ Sync · Explore · Sources` pills above the rounded `Today's Track` card (zero AI Coach / write-back controls per `INV-1`–`INV-3`).
+2. **Today's Track (Concept `#1` — M3E Upgraded Spine):** Live kicker header (`TODAY'S TRACK` + `X logged · Y upcoming`) above a rounded `26dp` tonal card containing the vertical solid/dashed timeline with category-colored nodes (`purple` sleep, `teal` workouts, `blue` summary/now, dashed hollow ring at `56%` opacity for planned HC sessions and local routine targets). Tapping any node expands an inline detail box (`animateContentSize`) showing source provenance, raw details, and `Open Workout Detail`.
 
 ## Colors
 

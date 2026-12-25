@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>health ++ — Data Viz Studio (6 Categories × 20 Interactive UX Variants = 120)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --desk-bg: #0b0c0e;
+      --desk-panel: #141619;
+      --desk-border: #26292e;
+      --desk-ink: #f1f3f4;
+      --desk-muted: #9aa0a6;
+
+      /* Exact Google Health M3E Dark Tokens */
+      --bg: #121315;
+      --surface: #222427;
+      --surface-2: #2c2f35;
+      --surface-empty: #1b1d20;
+      --ink: #e8eaed;
+      --ink-muted: #9aa0a6;
+      --ink-dim: #666d76;
+      --pill-bg: #1b3b5c;
+      --pill-ink: #d2e7ff;
+      --divider: #2e3237;
+
+      --teal: #48e0cf; --teal-fill: #00736b; --teal-track: #003e3a;
+      --amber: #f5b923; --amber-fill: #b88400; --amber-track: #523b00;
+      --purple: #b994f4; --purple-fill: #7d4cc4; --purple-track: #3e2563;
+      --blue: #6cc4f7; --blue-fill: #0d5a87; --blue-track: #06314a;
+      --green: #67d67d;
+      --red: #f27474;
+    }
+
+    body[data-mode="light"] {
+      --bg: #f5f6f8;
+      --surface: #e8eaee;
+      --surface-2: #dde1e7;
+      --surface-empty: #eef0f3;
+      --ink: #171a1f;
+      --ink-muted: #5b626b;
+      --ink-dim: #8b939d;
+      --pill-bg: #d3e5fb;
+      --pill-ink: #0e355a;
+      --divider: #d3d7de;
+
+      --teal: #006a62; --teal-fill: #b4ece6; --teal-track: #d9f1ee;
+      --amber: #8d6300; --amber-fill: #f9dea0; --amber-track: #f3e9d2;
+      --purple: #5e2fa3; --purple-fill: #e1d0f9; --purple-track: #ece4f5;
+      --blue: #0a527a; --blue-fill: #c6e4f7; --blue-track: #deedf6;
+      --green: #1f7a38;
+      --red: #b42318;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--desk-bg);
+      color: var(--desk-ink);
+      font-family: "Google Sans Flex", "Inter", system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      padding-bottom: 64px;
+    }
+
+    /* Sticky Top Studio Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      background: rgba(11, 12, 14, 0.94);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--desk-border);
+    }
+    .topbar-row {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { margin: 2px 0 0; font-size: 11.5px; color: var(--desk-muted); }
+    .ctrls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .seg {
+      display: flex;
+      background: var(--desk-panel);
+      border: 1px solid var(--desk-border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--desk-muted);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .seg button.active { background: #1b3b5c; color: #d2e7ff; }
+    .copy-picks {
+      border: 1px solid #285c3a;
+      background: #173a24;
+      color: #84df9d;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    /* Category Tabs */
+    .cat-tabs {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 0 20px 10px;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .ctab {
+      flex-shrink: 0;
+      border: 1px solid var(--desk-border);
+      background: var(--desk-panel);
+      color: var(--desk-muted);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctab.active {
+      background: #e8eaed;
+      color: #121315;
+      border-color: #e8eaed;
+    }
+    .ctab .badge {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.12);
+    }
+    .ctab.active .badge { background: rgba(0,0,0,0.12); }
+
+    /* Context Strip */
+    .cat-banner {
+      max-width: 1480px;
+      margin: 16px auto 0;
+      padding: 0 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .cat-banner h2 { margin: 0; font-size: 18px; }
+    .cat-banner span { font-size: 12px; color: var(--desk-muted); }
+
+    /* Variant Grid */
+    .grid {
+      max-width: 1480px;
+      margin: 14px auto 0;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(348px, 1fr));
+      gap: 18px;
+    }
+    body[data-layout="focus"] .grid {
+      grid-template-columns: 1fr;
+      max-width: 440px;
+    }
+
+    .vcard {
+      background: var(--desk-panel);
+      border: 1px solid var(--desk-border);
+      border-radius: 24px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .vcard.picked {
+      border-color: #48e0cf;
+      box-shadow: 0 0 0 2px rgba(72, 224, 207, 0.24);
+    }
+    .vhdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 2px 4px;
+    }
+    .vnum {
+      display: inline-block;
+      background: #23272e;
+      color: #48e0cf;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-right: 5px;
+    }
+    .vhdr h3 { margin: 0; font-size: 13.5px; font-weight: 700; display: inline; }
+    .vhdr p { margin: 3px 0 0; font-size: 11px; color: var(--desk-muted); line-height: 1.35; }
+    .pbtn {
+      flex-shrink: 0;
+      border: 1px solid #2e343c;
+      background: #1f2328;
+      color: var(--desk-ink);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .vcard.picked .pbtn { background: #00736b; border-color: #48e0cf; color: #fff; }
+
+    /* Inner Phone Surface */
+    .viz-surface {
+      background: var(--bg);
+      color: var(--ink);
+      border-radius: 22px;
+      border: 1px solid #2c3036;
+      padding: 13px;
+      min-height: 196px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 9px;
+    }
+    .vs-card { background: var(--surface); border-radius: 16px; padding: 10px 12px; }
+    .vs-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+    .vs-title { font-size: 11.5px; font-weight: 700; color: var(--ink-muted); }
+    .vs-hero { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+    .vs-sub { font-size: 10.5px; color: var(--ink-muted); }
+    .chip {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: var(--surface-2); color: var(--ink-muted);
+    }
+    .chip.teal { background: var(--teal-track); color: var(--teal); }
+    .chip.amber { background: var(--amber-track); color: var(--amber); }
+    .chip.purple { background: var(--purple-track); color: var(--purple); }
+    .chip.blue { background: var(--blue-track); color: var(--blue); }
+    .chip.green { background: rgba(103,214,125,0.16); color: var(--green); }
+    .chip.red { background: rgba(242,116,116,0.16); color: var(--red); }
+
+    .click { cursor: pointer; transition: opacity 0.12s, transform 0.1s; }
+    .click:active { transform: scale(0.97); }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+    .mini-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .mini-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .mini-tile { background: var(--surface); border-radius: 13px; padding: 8px 9px; font-size: 10px; }
+    .mini-tile b { display: block; font-size: 14px; margin-top: 2px; }
+    .pbar { height: 7px; border-radius: 999px; background: var(--surface-2); overflow: hidden; display: flex; gap: 2px; }
+    .pbar span { display: block; height: 100%; border-radius: 999px; }
+    .range-in { width: 100%; accent-color: #48e0cf; cursor: pointer; margin: 2px 0; }
+    .detail-readout {
+      font-size: 10.5px; color: var(--ink-muted); background: var(--surface); border-radius: 10px; padding: 6px 9px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .detail-readout b { color: var(--ink); }
+    .waffle { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+    .waffle i { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--surface-2); }
+    .hbars { display: flex; flex-direction: column; gap: 5px; }
+    .hbar-row { display: grid; grid-template-columns: 56px 1fr 38px; gap: 6px; align-items: center; font-size: 10px; }
+    .vbars { display: flex; align-items: flex-end; gap: 4px; height: 72px; }
+    .vbars button { flex: 1; border: 0; border-radius: 999px 999px 4px 4px; cursor: pointer; padding: 0; min-height: 4px; }
+    .vbars span { flex: 1; border-radius: 999px; min-height: 4px; display: block; }
+    .vdays { display: flex; gap: 4px; font-size: 9px; color: var(--ink-muted); text-align: center; }
+    .vdays b { flex: 1; font-weight: 600; }
+    .matrix { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+    .matrix i { display: block; height: 14px; border-radius: 4px; }
+    .expand { padding: 7px 9px; border-radius: 10px; background: var(--surface-2); font-size: 10px; color: var(--ink-muted); line-height: 1.4; }
+    .scroll-x { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    .scroll-x::-webkit-scrollbar { display: none; }
+    .snap-pill { flex-shrink: 0; background: var(--surface); border-radius: 14px; padding: 8px 10px; min-width: 96px; font-size: 10.5px; }
+    .filter-bar { display: flex; gap: 4px; flex-wrap: wrap; }
+    .fbtn { border: 0; background: var(--surface); color: var(--ink-muted); font: inherit; font-size: 9.5px; font-weight: 700; padding: 4px 8px; border-radius: 999px; cursor: pointer; }
+    .fbtn.active { background: var(--pill-bg); color: var(--pill-ink); }
+    svg { display: block; width: 100%; }
+  </style>
+</head>
+<body data-mode="dark" data-layout="grid">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <h1>health ++ — Data Viz Studio (120 Interactive Variants)</h1>
+        <p>Every text data-dump screen in the app → 6 category tabs × 20 graph & interaction designs (INV-1–INV-4 compliant)</p>
+      </div>
+      <div class="ctrls">
+        <div class="seg" id="mode-seg">
+          <button class="active" data-mode="dark">Dark</button>
+          <button data-mode="light">Light</button>
+        </div>
+        <div class="seg" id="layout-seg">
+          <button class="active" data-layout="grid">Gallery</button>
+          <button data-layout="focus">Phone Width</button>
+        </div>
+        <button class="copy-picks" id="copy-picks">Picks: 0 (tap ♥)</button>
+      </div>
+    </div>
+    <nav class="cat-tabs" id="cat-tabs"></nav>
+  </header>
+
+  <section class="cat-banner" id="cat-banner"></section>
+  <main class="grid" id="grid"></main>
+
+  <script>
+    const CATEGORIES = [
+      { id: "sleep", label: "Sleep Detail", emoji: "☾", dump: "Replaces text lines: \"Sleep session: ...\", \"Light: 4h\", \"Deep: 2h\", \"REM: 1h 38m\"" },
+      { id: "workout", label: "Workout Detail", emoji: "▶", dump: "Replaces WorkoutDetailScreen raw text cards for session, segments & laps" },
+      { id: "vitals", label: "Heart & Vitals", emoji: "♥", dump: "Replaces raw single-number text dumps for HR, RHR, HRV, SpO2, BP, Skin Temp & Resp" },
+      { id: "activity", label: "Activity & Goals", emoji: "⚡", dump: "Replaces MetricDetailSheet text lines for Steps, Distance, Burn, Intensity & Floors" },
+      { id: "explore", label: "Explore (42 Types)", emoji: "⌕", dump: "Replaces ExploreScreen plain vertical text list of all 42 Health Connect types" },
+      { id: "diag", label: "Sync Diagnostics", emoji: "◎", dump: "Replaces SyncDiagnosticsScreen walls of text for Guard, Quota, Perms & Counts" },
+    ];
+
+    const TITLES = {
+      sleep: [
+        "Interactive Hypnogram", "Stacked Stage Bar", "24h Night Arc Ring", "4-Stage Column Bars",
+        "Horizontal Stage Ribbons", "7-Night Stacked History", "Deep + REM Focus Strip", "Donut + Stage Legend",
+        "Bedtime Consistency Ticks", "Minute-by-Minute Scrubber", "15-Min Waffle Matrix", "2×2 Google Health Mini Tiles",
+        "Smooth Stage Area Curve", "90-Min Sleep Cycles", "Cumulative Waterfall Bars", "Sleep + Overnight HR Overlay",
+        "Stage Share Treemap", "Compact Night Receipt", "Delta vs 7-Day Avg", "Zen Duration + Drawer"
+      ],
+      workout: [
+        "Tap-to-Inspect Lap Bars", "HR Zone Stacked Bar", "Segment Gantt Timeline", "Offline GPS Route Polyline",
+        "Elevation + Pace Dual Line", "Split Table w/ Pace Bars", "Live Workout Scrubber", "Hero KPI 2×2 Bento",
+        "Zone Donut Breakdown", "Lap Consistency Lollipops", "Speed Area Curve", "Expandable Segment Cards",
+        "Cumulative Distance Ramp", "Cadence + HR Sparklines", "Color Interval Blocks", "vs Last Similar Run (Raw)",
+        "GPS Speed Dot Heatmap", "Swipeable Lap Carousel", "Local Session Summary", "Compact Card + Split Drawer"
+      ],
+      vitals: [
+        "Hourly HR Range Bars", "Continuous HR + Resting Band", "HRV 7-Day Pin Curve", "Blood Pressure Dumbbell",
+        "SpO2 Overnight Band", "Raw Vitals Radar Profile", "Skin Temp Diverging Bars", "24h Vital Scrubber",
+        "2×2 Vitals + Sparklines", "Respiratory Calm Strip", "HR Bucket Histogram", "Resting HR 30d Step Line",
+        "BP SYS vs DIA Scatter", "Sync Status Dot Matrix", "Morning HR + HRV Dual", "Pulse Ring + Raw Range",
+        "Range-Track Pill Rows", "Compact Sparkbar Ledger", "Swipeable Vital Deck", "Minimal Latest + Drawer"
+      ],
+      activity: [
+        "Hourly Steps Histogram", "Cumulative Climb vs Goal", "Triple Concentric Rings", "7-Day Bars w/ Goal Stars",
+        "Mod vs Vigorous Stacked", "28-Day Activity Heatmap", "Distance Milestone Track", "Active vs Total Burn Split",
+        "Floors Staircase Chart", "Interactive Goal Slider", "7-Day Streak Capsules", "Peak-Hour Lollipops",
+        "Movement Share Donut", "Today vs 7d Avg Dual", "Semi-Arc Goal Gauge", "Bullet Progress Stack",
+        "100-Dot Goal Waffle", "Distance Sparkline Strip", "Zen Ticker + Expand", "Matching 1×2 Metric Tiles"
+      ],
+      explore: [
+        "7-Category Coverage Grid", "Live Search + Chip Filter", "42-Type Coverage Ring", "Category Swipe Carousel",
+        "Accordion w/ Sparklines", "1×2 Google Health Catalog", "Status Filter Pills", "42-Type Matrix Heatmap",
+        "Grouped by Source App", "Recent Highlights + Grid", "Record Count Treemap", "2-Col Icon Badge Grid",
+        "Stacked Category Bars", "Quick-Grant + Cards", "Jump-Index Alpha Rail", "Radial 7-Slice Wheel",
+        "Ledger w/ Density Dots", "Category Card Deck", "Split Rail + Detail", "Zen Summary + Drawer"
+      ],
+      diag: [
+        "Guard Quota Semi-Arc", "Call-Count Bar Chart", "Permission Pill Bar", "Synced Rows Bar Chart",
+        "Origin Share Donut", "Last 10 Sync Dots", "Backoff Ladder Steps", "4-KPI Health Header",
+        "42-Type Health Grid", "DB Footprint Split Bar", "Operation Mix Donut", "Status Ticker + Drawer",
+        "42-Type Status Waffle", "Quota Thermometer Gauge", "Accordion Telemetry", "Privacy Shield Audit",
+        "Dense Eng Ledger", "Dual Ring (Grant/Sync)", "App Source Cards", "All-Healthy Zen Card"
+      ]
+    };
+
+    const DESCS = {
+      sleep: [
+        "Step-line graph through Awake/REM/Light/Deep; tap stage chips.", "Single rounded proportional pill bar.", "Circular night arc from 23:00 to 06:55.", "Vertical bars with exact durations & share.",
+        "Horizontal swimlanes per sleep stage.", "Compare the last 7 nights at a glance.", "Spotlight restorative Deep & REM totals.", "Interactive donut with stage focus readout.",
+        "7 horizontal range bars tracking bedtime drift.", "Drag slider across the night to read stage.", "Every block = 15 minutes of overnight sleep.", "Matches top 1×2 Google Health tile styling.",
+        "Flowing area chart across night depth.", "Highlights natural ~90 min sleep cycles.", "Step-up cumulative sleep hour build.", "Sleep stages overlaid with overnight HR curve.",
+        "Proportional rectangular stage tiles.", "Clean 1-card summary with mini stage bar.", "Raw minutes above/below your 7-night mean.", "Ultra-calm total with expandable stages."
+      ],
+      workout: [
+        "Bar per km lap — tap any lap to inspect pace.", "Single bar showing Z1–Z5 raw HR minutes.", "Proportional segment blocks across duration.", "Pure Canvas vector route (zero network tiles).",
+        "Dual trend lines for climb & speed.", "Tabular splits with inline visual pace bars.", "Scrub 0:00–30:00 for live HR, pace & dist.", "Big scannable KPI tiles above raw details.",
+        "Ring chart breaking down raw HR zones.", "Dot-and-stem variance across every lap.", "Filled velocity curve from start to finish.", "Tap any segment card to inspect reps/notes.",
+        "Ascending distance progress to 5.0 km.", "Stacked twin sparklines for cadence & HR.", "Interval intensity blocks colored by effort.", "Side-by-side raw delta vs previous run.",
+        "Offline route colored by instantaneous pace.", "Horizontal snap cards per lap.", "100% deterministic template summary.", "Hero duration card + expandable splits."
+      ],
+      vitals: [
+        "Vertical min–max bpm stalks per hour.", "Line chart with soft resting baseline band.", "7-day RMSSD trend with tappable dots.", "Paired SYS/DIA horizontal barbell chart.",
+        "Shaded 95–100% overnight oxygen band.", "Normalized multi-axis vitals snapshot.", "Zero-centered ±°C delta bars.", "Slide 00:00–24:00 to read hourly HR.",
+        "4 compact tiles each with live sparkline.", "Calm nightly brpm line chart.", "Frequency bars showing time per HR zone.", "Stepped 30-day resting HR line.",
+        "Systolic vs Diastolic coordinate dots.", "Color dots showing synced vs missing vitals.", "Twin morning trend lines side by side.", "Pulsing ring anchor with min–max range.",
+        "Horizontal rows with live min–max tracks.", "High-density ledger with micro sparkbars.", "Horizontal snap deck for every vital.", "Hero number with expandable 7d trend."
+      ],
+      activity: [
+        "Hourly step spikes highlighting active bursts.", "Rising line crossing the daily goal mark.", "Nested rings for Steps, Burn & Intensity.", "Weekly bars with goal-hit checkmark caps.",
+        "Dual-tone Moderate vs Vigorous bars.", "Month-long consistency density grid.", "Visual checkpoint track from 0 to 8 km.", "Single split bar separating active vs basal.",
+        "Stepped climb matching literal floor counts.", "Drag target slider to preview goal % live.", "7 capsule check-pills for daily consistency.", "Tall lollipops calling out top active hours.",
+        "Donut share of movement categories.", "Paired bars: Today vs 7-day raw average.", "Clean 180° arc gauge with % readout.", "Stacked bullet bars with target ticks.",
+        "100-dot grid filling to daily step target.", "Compact weekly distance sparkline strip.", "Quiet ticker expanding into full goals.", "2-col tiles matching top Today grid."
+      ],
+      explore: [
+        "7 cards showing granted/total mini bars.", "Filter 42 HC types instantly while typing.", "Top ring summarizing total read access.", "Swipe across 7 health categories.",
+        "Expand categories revealing tiny sparklines.", "Exact 1×2 Google Health category tiles.", "Tap Granted / Denied / Empty pills.", "Compact color grid of all 42 record types.",
+        "Organized by Fitbit, Phone & connected apps.", "Latest synced row above category grid.", "Boxes sized by cached record counts.", "Clean 2-column scannable icon cards.",
+        "Horizontal stacked coverage bars.", "1-tap grant banner + clean granted grid.", "A–Z quick jump rail for power users.", "Tap any slice to focus a category.",
+        "Compact rows with dot density meters.", "Horizontal snap deck per category.", "Left category rail + right tile grid.", "Minimal counts expanding to full types."
+      ],
+      diag: [
+        "180° gauge showing HC quota headroom.", "Horizontal bars of calls per HC operation.", "Single stacked bar: granted/denied/unavail.", "Bar chart ranking top synced record types.",
+        "Ring showing share of records per app.", "Timeline dots showing last 10 sync pulls.", "Visual step ladder: 1m → 2m → 5m → 15m.", "4 scannable status KPI tiles at top.",
+        "Compact color matrix across 42 types.", "Cache DB vs App-State DB byte bar.", "Donut of read / changes / aggregate calls.", "1-line sync ticker expanding on tap.",
+        "Waffle grid of every HC record type.", "Color-coded safety gauge for rate limits.", "Collapsible Sync, Guard & Perms drawers.", "Checkmark audit: 0 net, 0 HC writes.",
+        "Compact table with inline count bars.", "Outer ring Granted · Inner ring Synced.", "Source app cards with total synced rows.", "Calm healthy status + raw expand drawer."
+      ]
+    };
+
+    const picks = new Set(); // "cat:num"
+    let activeCat = "sleep";
+
+    function svgPolyline(pts, stroke, fill = "", h = 64, w = 280) {
+      const max = Math.max(...pts), min = Math.min(...pts);
+      const rng = max - min || 1;
+      const xy = pts.map((v, i) => [4 + (i / (pts.length - 1)) * (w - 8), h - 6 - ((v - min) / rng) * (h - 12)]);
+      const line = xy.map(p => p.join(",")).join(" ");
+      const area = fill ? `<polygon points="4,${h} ${line} ${w-4},${h}" fill="${fill}" opacity="0.22"/>` : "";
+      const dots = xy.map(([x,y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${stroke}"/>`).join("");
+      return `<svg viewBox="0 0 ${w} ${h}" style="height:${h}px">${area}<polyline points="${line}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg>`;
+    }
+
+    function svgDonut(segs, center = "", sub = "", size = 96) {
+      const r = 36, c = 2 * Math.PI * r;
+      let off = 0;
+      const total = segs.reduce((a, s) => a + s[0], 0);
+      const arcs = segs.map(([v, col]) => {
+        const len = (v / total) * c;
+        const el = `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${col}" stroke-width="11" stroke-dasharray="${len} ${c}" stroke-dashoffset="${-off}" transform="rotate(-90 50 50)"/>`;
+        off += len;
+        return el;
+      }).join("");
+      return `<svg viewBox="0 0 100 100" style="width:${size}px;height:${size}px;flex-shrink:0">${arcs}<text x="50" y="49" text-anchor="middle" fill="var(--ink)" font-size="14" font-weight="800">${center}</text><text x="50" y="63" text-anchor="middle" fill="var(--ink-muted)" font-size="8.5">${sub}</text></svg>`;
+    }
+
+    function svgSemiGauge(pct, col, label, val) {
+      const r = 42, half = Math.PI * r;
+      const len = (Math.min(pct, 100) / 100) * half;
+      return `<svg viewBox="0 0 110 66" style="height:82px">
+        <path d="M13,56 A42,42 0 0,1 97,56" fill="none" stroke="var(--surface-2)" stroke-width="12" stroke-linecap="round"/>
+        <path d="M13,56 A42,42 0 0,1 97,56" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${len} ${half * 2}"/>
+        <text x="55" y="47" text-anchor="middle" fill="var(--ink)" font-size="18" font-weight="800">${val}</text>
+        <text x="55" y="61" text-anchor="middle" fill="var(--ink-muted)" font-size="8.5">${label}</text>
+      </svg>`;
+    }
+
+    function buildViz(cat, idx) {
+      const uid = `${cat}-${idx}`;
+      // SLEEP (20 distinct)
+      if (cat === "sleep") {
+        const stages = [
+          { n: "Awake", m: "22m", p: 5, c: "#f5b923" },
+          { n: "REM", m: "1h 38m", p: 21, c: "#6cc4f7" },
+          { n: "Light", m: "4h 00m", p: 50, c: "#b994f4" },
+          { n: "Deep", m: "2h 00m", p: 24, c: "#5e35b1" },
+        ];
+        if (idx === 0) return `<div class="vs-top"><span class="vs-title">Hypnogram · 23:00–06:55</span><span class="chip purple">7h 38m</span></div>
+          <svg viewBox="0 0 280 76" style="height:76px"><path d="M4,12 H36 V48 H70 V68 H108 V48 H138 V28 H162 V48 H194 V68 H218 V28 H246 V48 H274 V12" fill="none" stroke="var(--purple)" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="90" cy="68" r="4" fill="#5e35b1"/><circle cx="150" cy="28" r="4" fill="#6cc4f7"/><circle cx="260" cy="12" r="4" fill="#f5b923"/></svg>
+          <div class="row">${stages.map(s=>`<span class="chip click" data-out="${uid}-o" data-txt="${s.n}: ${s.m} (${s.p}%)"><i style="width:7px;height:7px;border-radius:50%;background:${s.c};display:inline-block"></i>${s.n}</span>`).join("")}</div>
+          <div class="detail-readout" id="${uid}-o"><span>Tap a stage chip</span><b>Light · 4h 00m</b></div>`;
+        if (idx === 1) return `<div class="vs-top"><span class="vs-hero">7h 38m</span><span class="vs-sub">23:00 → 06:55</span></div>
+          <div class="pbar" style="height:26px">${stages.map(s=>`<span class="click" style="flex:${s.p};background:${s.c}" data-out="${uid}-o" data-txt="${s.n}: ${s.m} (${s.p}%)"></span>`).join("")}</div>
+          <div class="detail-readout" id="${uid}-o"><span>Tap a color segment</span><b>Deep 24% · REM 21%</b></div>`;
+        if (idx === 2) return `<div class="row" style="justify-content:center;gap:14px">${svgDonut([[5,"#f5b923"],[21,"#6cc4f7"],[50,"#b994f4"],[24,"#5e35b1"]],"7h 38m","RAW SLEEP",112)}
+          <div style="display:flex;flex-direction:column;gap:5px;font-size:11px">${stages.map(s=>`<div><b style="color:${s.c}">●</b> ${s.n} <span class="muted">${s.m}</span></div>`).join("")}</div></div>`;
+        if (idx === 3) return `<div class="vs-top"><span class="vs-title">Stage Breakdown</span><span class="chip purple">Raw HC</span></div>
+          <div class="vbars" style="height:84px">${stages.map(s=>`<button style="height:${Math.max(s.p*1.6,12)}%;background:${s.c}" data-out="${uid}-o" data-txt="${s.n}: ${s.m} (${s.p}%)"></button>`).join("")}</div>
+          <div class="vdays">${stages.map(s=>`<b>${s.n}<br>${s.m}</b>`).join("")}</div>
+          <div class="detail-readout" id="${uid}-o"><span>Tap bar</span><b>Total 7h 38m</b></div>`;
+        if (idx === 4) return `<div class="vs-title">Horizontal Stage Swimlanes</div>
+          <div class="hbars">${stages.map(s=>`<div class="hbar-row"><span>${s.n}</span><div class="pbar"><span style="width:${s.p*1.8}%;background:${s.c}"></span></div><b>${s.m}</b></div>`).join("")}</div>`;
+        if (idx === 5) return `<div class="vs-top"><span class="vs-title">7-Night History</span><span class="chip purple">Avg 7h 18m</span></div>
+          <div class="vbars">${[68,82,64,76,90,72,80].map(v=>`<span style="height:${v}%;background:linear-gradient(to top,#5e35b1 25%,#b994f4 25% 78%,#6cc4f7 78%)"></span>`).join("")}</div>
+          <div class="vdays"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b></div>`;
+        if (idx === 6) return `<div class="vs-top"><span class="vs-title">Deep + REM Restorative</span><span class="chip teal">3h 38m</span></div>
+          <div class="mini-grid-2"><div class="mini-tile" style="background:var(--purple-track)"><span class="muted">Deep Sleep</span><b style="color:var(--purple)">2h 00m</b></div><div class="mini-tile" style="background:var(--blue-track)"><span class="muted">REM Sleep</span><b style="color:var(--blue)">1h 38m</b></div></div>
+          <div class="pbar" style="height:12px"><span style="width:45%;background:var(--purple)"></span><span style="width:30%;background:var(--blue)"></span></div>`;
+        if (idx === 7) return `<div class="row" style="gap:12px">${svgDonut([[24,"#5e35b1"],[50,"#b994f4"],[21,"#6cc4f7"],[5,"#f5b923"]],"45%","DEEP+REM",98)}
+          <div style="flex:1;display:flex;flex-direction:column;gap:4px">${stages.map(s=>`<div class="row click" data-out="${uid}-o" data-txt="${s.n} · ${s.m}"><span><b style="color:${s.c}">■</b> ${s.n}</span><b>${s.p}%</b></div>`).join("")}</div></div>
+          <div class="detail-readout" id="${uid}-o"><span>Tap stage</span><b>7h 38m raw</b></div>`;
+        if (idx === 8) return `<div class="vs-title">Bedtime → Wake Consistency (7 nights)</div>
+          <div style="display:flex;flex-direction:column;gap:5px">${[[12,68],[22,78],[16,72],[8,62],[18,75],[14,76],[15,74]].map(([a,b],i)=>`<div class="hbar-row" style="grid-template-columns:22px 1fr 30px"><span>D${i+1}</span><div style="position:relative;height:8px;background:var(--surface-2);border-radius:99px"><span style="position:absolute;left:${a}%;width:${b-a}%;top:0;bottom:0;border-radius:99px;background:var(--purple)"></span></div><span class="muted">${(b-a)/8|0}h</span></div>`).join("")}</div>`;
+        if (idx === 9) return `<div class="vs-top"><span class="vs-title">Night Scrubber</span><b id="${uid}-t" style="color:var(--purple)">02:30</b></div>
+          <div class="vs-card"><div id="${uid}-v" style="font-size:16px;font-weight:700">Deep Sleep</div><div class="vs-sub">Synced from Fitbit Air · Health Connect</div></div>
+          <input class="range-in" type="range" min="0" max="5" value="2" data-scrub="${uid}" data-labels='["23:10|Light Sleep","00:40|Deep Sleep","02:30|Deep Sleep","04:10|REM Sleep","05:45|Light Sleep","06:55|Awake"]'>`;
+        if (idx === 10) return `<div class="vs-top"><span class="vs-title">15-Min Waffle (32 blocks = 8h)</span><span class="chip purple">Raw</span></div>
+          <div class="waffle">${Array.from({length:30},(_,i)=>`<i style="background:${i===0||i===18?'#f5b923':i%5===0?'#6cc4f7':i<8?'#5e35b1':'#b994f4'}"></i>`).join("")}</div>
+          <div class="vs-sub">Each square = 15 min · Purple Light/Deep · Blue REM · Amber Awake</div>`;
+        if (idx === 11) return `<div class="vs-title">Google Health 1×2 Tiles</div>
+          <div class="mini-grid-2">${stages.map(s=>`<div class="mini-tile" style="background:var(--surface);border-left:4px solid ${s.c}"><span class="muted">${s.n}</span><b>${s.m}</b></div>`).join("")}</div>`;
+        if (idx === 12) return `<div class="vs-top"><span class="vs-title">Sleep Depth Curve</span><span class="chip purple">Smooth</span></div>
+          ${svgPolyline([10,45,88,72,30,55,90,48,20,65,42,8],"#b994f4","#7d4cc4",86)}
+          <div class="vdays"><b>23:00</b><b>01:00</b><b>03:00</b><b>05:00</b><b>06:55</b></div>`;
+        if (idx === 13) return `<div class="vs-top"><span class="vs-title">5 Natural ~90-Min Cycles</span><span class="chip blue">Cycle view</span></div>
+          <div class="scroll-x">${[1,2,3,4,5].map(c=>`<div class="snap-pill" style="border-top:3px solid ${c===5?'var(--blue)':'var(--purple)'}"><b>Cycle ${c}</b><div class="muted">${c===1?'Deep heavy':c===5?'REM heavy':'Mixed'} · 90m</div></div>`).join("")}</div>`;
+        if (idx === 14) return `<div class="vs-title">Cumulative Night Build</div>
+          <div style="display:flex;flex-direction:column;gap:6px">${[[0,20,"#b994f4","23:00–01:00 · 2h"],[20,45,"#5e35b1","01:00–03:00 · 2h Deep"],[45,75,"#b994f4","03:00–05:15 · Light"],[75,95,"#6cc4f7","05:15–06:55 · REM"]].map(([l,r,c,t])=>`<div class="hbar-row" style="grid-template-columns:1fr"><div style="position:relative;height:18px;background:var(--surface-2);border-radius:8px;overflow:hidden"><span style="position:absolute;left:${l}%;width:${r-l}%;top:0;bottom:0;background:${c}"></span><span style="position:relative;z-index:1;padding-left:8px;line-height:18px;font-size:10px;font-weight:700;color:#fff">${t}</span></div></div>`).join("")}</div>`;
+        if (idx === 15) return `<div class="vs-top"><span class="vs-title">Sleep + Overnight HR</span><span class="chip teal">52 min bpm</span></div>
+          <svg viewBox="0 0 280 76" style="height:76px"><rect x="10" y="36" width="60" height="32" rx="6" fill="var(--purple-track)"/><rect x="74" y="20" width="90" height="48" rx="6" fill="var(--purple-fill)" opacity="0.5"/><rect x="168" y="36" width="102" height="32" rx="6" fill="var(--blue-track)"/>
+          <polyline points="10,24 55,34 100,48 150,52 195,40 235,34 270,22" fill="none" stroke="var(--teal)" stroke-width="2.5"/></svg>
+          <div class="vs-sub">Bars: sleep depth · Line: raw HR samples</div>`;
+        if (idx === 16) return `<div class="vs-title">Stage Share Treemap</div>
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:5px;height:108px">
+            <div class="vs-card" style="background:var(--purple-fill);color:#fff;display:flex;flex-direction:column;justify-content:flex-end"><b>Light</b><span>4h 00m · 50%</span></div>
+            <div style="display:grid;grid-template-rows:2fr 2fr 1fr;gap:5px">
+              <div class="mini-tile" style="background:#5e35b1;color:#fff"><b>2h</b>Deep</div>
+              <div class="mini-tile" style="background:var(--blue-fill);color:#fff"><b>1h 38m</b>REM</div>
+              <div class="mini-tile" style="background:var(--amber-fill);color:#fff;padding:3px 6px">22m Awk</div>
+            </div>
+          </div>`;
+        if (idx === 17) return `<div class="vs-card"><div class="vs-top"><span class="vs-hero">7h 38m</span><span class="chip purple">Wake 06:55</span></div>
+          <div class="pbar" style="height:10px;margin:8px 0"><span style="width:50%;background:var(--purple)"></span><span style="width:24%;background:#5e35b1"></span><span style="width:21%;background:var(--blue)"></span><span style="width:5%;background:var(--amber)"></span></div>
+          <div class="vs-sub">Source: Fitbit Air · Method: Automatic recording</div></div>`;
+        if (idx === 18) return `<div class="vs-top"><span class="vs-title">Raw Delta vs 7-Night Avg (7h 18m)</span><span class="chip green">+20 min</span></div>
+          <div class="vbars" style="align-items:center">${[-18,24,-30,10,42,-8,20].map(d=>`<span style="height:${Math.abs(d)*1.4+8}px;background:${d>=0?'var(--teal)':'var(--amber)'};transform:translateY(${d>=0?-10:10}px)"></span>`).join("")}</div>
+          <div class="vdays"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b></div>`;
+        return `<div class="vs-card click" data-toggle="${uid}-d"><div class="vs-top"><div><span class="vs-hero">7h 38m</span><div class="vs-sub">23:00 → 06:55 · Raw HC</div></div><span class="chip purple">Stages ▾</span></div></div>
+          <div class="expand" id="${uid}-d" hidden>Light: 4h 00m · Deep: 2h 00m · REM: 1h 38m · Awake: 22m</div>`;
+      }
+
+      // WORKOUT (20 distinct)
+      if (cat === "workout") {
+        const laps = [["1","5:48",88],["2","5:32",96],["3","5:55",82],["4","6:04",76],["5","5:18",100]];
+        if (idx === 0) return `<div class="vs-top"><span class="vs-title">Lap Pace (5 km)</span><span class="chip teal">5:43 /km avg</span></div>
+          <div class="vbars">${laps.map(l=>`<button style="height:${l[2]}%;background:var(--teal)" data-out="${uid}-o" data-txt="Lap ${l[0]} · ${l[1]} /km · 1.0 km"></button>`).join("")}</div>
+          <div class="vdays">${laps.map(l=>`<b>K${l[0]}</b>`).join("")}</div>
+          <div class="detail-readout" id="${uid}-o"><span>Tap a lap</span><b>Best: Lap 5 · 5:18</b></div>`;
+        if (idx === 1) return `<div class="vs-top"><span class="vs-title">HR Zones (30 min raw)</span><span class="chip amber">Avg 138 bpm</span></div>
+          <div class="pbar" style="height:26px"><span style="flex:12;background:#6cc4f7"></span><span style="flex:24;background:#67d67d"></span><span style="flex:40;background:#f5b923"></span><span style="flex:18;background:#f27474"></span><span style="flex:6;background:#b994f4"></span></div>
+          <div class="row"><span class="muted">Z1 3m</span><span class="muted">Z2 7m</span><span style="color:var(--amber)"><b>Z3 12m</b></span><span class="muted">Z4 6m</span><span class="muted">Z5 2m</span></div>`;
+        if (idx === 2) return `<div class="vs-title">Segment Gantt (07:30–08:00)</div>
+          <div style="display:flex;flex-direction:column;gap:6px">${[[0,20,"#6cc4f7","Warm-up · 6m"],[20,76,"#48e0cf","Steady Run · 17m"],[76,90,"#f5b923","Fast Finish · 4m"],[90,100,"#b994f4","Cooldown · 3m"]].map(([l,r,c,t])=>`<div style="position:relative;height:18px;background:var(--surface-2);border-radius:8px"><span style="position:absolute;left:${l}%;width:${r-l}%;top:0;bottom:0;background:${c};border-radius:8px"></span><span style="position:relative;z-index:1;font-size:10px;padding-left:6px;line-height:18px;font-weight:700">${t}</span></div>`).join("")}</div>`;
+        if (idx === 3) return `<div class="vs-top"><span class="vs-title">Offline Vector Route (INV-1)</span><span class="chip teal">5.0 km</span></div>
+          <svg viewBox="0 0 280 96" style="height:96px;background:var(--surface);border-radius:14px"><path d="M30,74 C50,20 96,18 124,42 C154,68 186,18 232,26 C262,32 252,78 202,74 C150,70 110,84 30,74" fill="none" stroke="var(--teal)" stroke-width="4" stroke-linecap="round"/><circle cx="30" cy="74" r="5" fill="var(--green)"/><circle cx="202" cy="74" r="5" fill="var(--amber)"/></svg>`;
+        if (idx === 4) return `<div class="vs-top"><span class="vs-title">Elevation + Speed</span><span class="chip blue">+42 m gain</span></div>
+          <svg viewBox="0 0 280 80" style="height:80px"><polygon points="4,74 44,58 92,40 148,50 202,22 250,36 276,60 276,74" fill="var(--blue-track)"/><polyline points="4,60 50,48 96,42 150,30 202,46 250,26 276,22" fill="none" stroke="var(--teal)" stroke-width="2.5"/></svg>`;
+        if (idx === 5) return `<div class="vs-title">Splits w/ Visual Pace Bars</div>
+          <div class="hbars">${laps.map(l=>`<div class="hbar-row"><span>Km ${l[0]}</span><div class="pbar"><span style="width:${l[2]}%;background:var(--teal)"></span></div><b>${l[1]}</b></div>`).join("")}</div>`;
+        if (idx === 6) return `<div class="vs-top"><span class="vs-title">Live Workout Scrubber</span><b id="${uid}-t" style="color:var(--teal)">15:00</b></div>
+          <div class="vs-card"><div id="${uid}-v" style="font-size:15px;font-weight:700">2.6 km · 142 bpm · 5:38/km</div><div class="vs-sub">Tap/drag to inspect recorded samples</div></div>
+          <input class="range-in" type="range" min="0" max="4" value="2" data-scrub="${uid}" data-labels='["00:00|0.0 km · 98 bpm · Start","07:30|1.3 km · 132 bpm · 5:48/km","15:00|2.6 km · 142 bpm · 5:38/km","22:30|3.9 km · 148 bpm · 5:55/km","30:00|5.0 km · 162 bpm · 5:18/km"]'>`;
+        if (idx === 7) return `<div class="mini-grid-2"><div class="mini-tile" style="background:var(--teal-track)"><span class="muted">Duration</span><b style="color:var(--teal)">30 min</b></div><div class="mini-tile" style="background:var(--blue-track)"><span class="muted">Distance</span><b style="color:var(--blue)">5.0 km</b></div><div class="mini-tile"><span class="muted">Avg HR</span><b>138 bpm</b></div><div class="mini-tile" style="background:var(--amber-track)"><span class="muted">Active kcal</span><b style="color:var(--amber)">312 cal</b></div></div>`;
+        if (idx === 8) return `<div class="row" style="gap:12px">${svgDonut([[12,"#6cc4f7"],[24,"#67d67d"],[40,"#f5b923"],[18,"#f27474"],[6,"#b994f4"]],"138","AVG BPM",102)}
+          <div style="font-size:11px;display:flex;flex-direction:column;gap:4px"><span><b style="color:#f5b923">●</b> Z3 Aerobic 12m</span><span><b style="color:#67d67d">●</b> Z2 Easy 7m</span><span><b style="color:#f27474">●</b> Z4 Tempo 6m</span></div></div>`;
+        if (idx === 9) return `<div class="vs-title">Lap Consistency Lollipops</div>
+          <svg viewBox="0 0 280 76" style="height:76px">${[50,32,56,64,20].map((y,i)=>`<line x1="${30+i*54}" y1="70" x2="${30+i*54}" y2="${y}" stroke="var(--teal)" stroke-width="2.5"/><circle cx="${30+i*54}" cy="${y}" r="5.5" fill="var(--teal)"/>`).join("")}</svg><div class="vdays">${laps.map(l=>`<b>K${l[0]} ${l[1]}</b>`).join("")}</div>`;
+        if (idx === 10) return `<div class="vs-top"><span class="vs-title">Speed Curve (km/h)</span><span class="chip teal">Max 12.8</span></div>${svgPolyline([8.2,10.1,10.8,10.4,11.2,10.0,12.8,9.4],"#48e0cf","#00736b",86)}`;
+        if (idx === 11) return `<div class="vs-title">Expandable Segments</div>${["Warm-up · 6m","Steady Run · 17m","Fast Finish · 7m"].map((s,i)=>`<div class="vs-card click" data-toggle="${uid}-${i}" style="padding:8px 10px"><div class="row"><b>${s}</b><span class="chip teal">▾</span></div><div class="expand" id="${uid}-${i}" hidden style="margin-top:6px">Avg HR: ${122+i*14} bpm · Distance: ${[0.9,2.8,1.3][i]} km</div></div>`).join("")}`;
+        if (idx === 12) return `<div class="vs-top"><span class="vs-title">Cumulative Distance</span><span class="chip teal">5.0 km</span></div>${svgPolyline([0,0.9,1.9,2.8,3.9,5.0],"#48e0cf","#00736b",82)}`;
+        if (idx === 13) return `<div class="vs-title">Twin Sparklines (Cadence · HR)</div><div><div class="vs-sub">Cadence · 168 spm avg</div>${svgPolyline([152,164,170,168,172,176,162],"#6cc4f7","",34)}</div><div><div class="vs-sub">Heart Rate · 138 bpm avg</div>${svgPolyline([110,130,142,148,152,162,135],"#f27474","",34)}</div>`;
+        if (idx === 14) return `<div class="vs-title">Effort Interval Blocks</div><div style="display:grid;grid-template-columns:repeat(12,1fr);gap:3px;height:66px;align-items:end">${[30,38,65,78,62,88,70,84,96,74,58,34].map(h=>`<span style="height:${h}%;border-radius:6px;background:${h>80?'#f27474':h>60?'#f5b923':'#48e0cf'}"></span>`).join("")}</div><div class="vs-sub">Each block = 2.5 min · Color = raw HR intensity</div>`;
+        if (idx === 15) return `<div class="vs-title">Raw Delta vs Previous Run</div><div class="mini-grid-3"><div class="mini-tile"><span class="muted">Dist</span><b>5.0 km</b><span class="chip green">+0.4</span></div><div class="mini-tile"><span class="muted">Pace</span><b>5:43</b><span class="chip green">-11s</span></div><div class="mini-tile"><span class="muted">Avg HR</span><b>138</b><span class="chip amber">+4</span></div></div>`;
+        if (idx === 16) return `<div class="vs-top"><span class="vs-title">Route Speed Dots (Offline)</span><span class="chip teal">Fast → Slow</span></div><svg viewBox="0 0 280 86" style="height:86px;background:var(--surface);border-radius:14px">${Array.from({length:18},(_,i)=>`<circle cx="${22+i*14}" cy="${48+Math.sin(i*0.6)*22}" r="4.5" fill="${i>12?'#f5b923':i>6?'#48e0cf':'#6cc4f7'}"/>`).join("")}</svg>`;
+        if (idx === 17) return `<div class="vs-title">Swipeable Lap Cards</div><div class="scroll-x">${laps.map(l=>`<div class="snap-pill"><span class="chip teal">Lap ${l[0]}</span><div style="font-size:17px;font-weight:800;margin-top:5px">${l[1]}</div><div class="muted">1.0 km · HR ${130+Number(l[0])*5}</div></div>`).join("")}</div>`;
+        if (idx === 18) return `<div class="vs-card" style="line-height:1.6;font-size:12.5px">Ran <b style="color:var(--teal)">5.0 km</b> in <b>30 min</b> (07:30–08:00), peaking at <b style="color:var(--amber)">162 bpm</b> on lap 5 (5:18/km). <div class="vs-sub" style="margin-top:6px">Local summary · RunCo · Health Connect</div></div>`;
+        return `<div class="vs-card click" data-toggle="${uid}-d"><div class="vs-top"><div><span class="vs-hero">30 min · 5.0 km</span><div class="vs-sub">Morning Run · 07:30</div></div><span class="chip teal">Splits ▾</span></div></div><div class="expand" id="${uid}-d" hidden>${laps.map(l=>`Km ${l[0]}: ${l[1]} /km`).join(" · ")}</div>`;
+      }
+
+      // VITALS (20 distinct)
+      if (cat === "vitals") {
+        if (idx === 0) return `<div class="vs-top"><span class="vs-title">Hourly HR Min/Max Range</span><span class="chip teal">52–146 bpm</span></div>
+          <div style="display:flex;justify-content:space-around;align-items:center;height:82px">${[[54,68],[52,60],[58,76],[66,146],[72,98],[68,86],[64,78]].map(([a,b])=>`<div style="position:relative;width:10px;height:78px;background:var(--surface-2);border-radius:99px"><span style="position:absolute;bottom:${(a-45)*0.7}px;height:${Math.max((b-a)*0.7,6)}px;left:0;right:0;border-radius:99px;background:var(--teal)"></span></div>`).join("")}</div><div class="vdays"><b>00h</b><b>04h</b><b>06h</b><b>08h</b><b>10h</b><b>12h</b><b>14h</b></div>`;
+        if (idx === 1) return `<div class="vs-top"><span class="vs-title">HR + Resting Band</span><span class="chip green">RHR 58 bpm</span></div>${svgPolyline([58,54,56,74,138,88,72,68,64],"#48e0cf","#00736b",86)}`;
+        if (idx === 2) return `<div class="vs-top"><span class="vs-title">HRV (RMSSD) · 7 Days</span><span class="chip purple">68 ms latest</span></div>${svgPolyline([58,64,61,72,66,70,68],"#b994f4","#7d4cc4",86)}`;
+        if (idx === 3) return `<div class="vs-top"><span class="vs-title">Blood Pressure Dumbbell</span><span class="chip blue">116 / 74 mmHg</span></div>
+          <div style="display:flex;flex-direction:column;gap:7px">${[[74,116,"Today"],[76,118,"Yest"],[72,114,"Wed"]].map(([d,s,l])=>`<div class="hbar-row" style="grid-template-columns:36px 1fr 48px"><span>${l}</span><div style="position:relative;height:10px;background:var(--surface-2);border-radius:99px"><span style="position:absolute;left:${d-50}%;right:${140-s}%;top:3px;height:4px;background:var(--blue)"></span><i style="position:absolute;left:${d-50}%;top:0;width:10px;height:10px;border-radius:50%;background:var(--teal)"></i><i style="position:absolute;right:${140-s}%;top:0;width:10px;height:10px;border-radius:50%;background:var(--blue)"></i></div><b>${s}/${d}</b></div>`).join("")}</div>`;
+        if (idx === 4) return `<div class="vs-top"><span class="vs-title">SpO2 Overnight Band</span><span class="chip blue">98% latest</span></div>${svgPolyline([97,98,96,99,98,97,98],"#6cc4f7","#0d5a87",86)}`;
+        if (idx === 5) return `<div class="vs-title">Raw Vitals Spider Profile</div><svg viewBox="0 0 180 120" style="height:120px"><polygon points="90,14 146,56 124,106 56,106 34,56" fill="none" stroke="var(--divider)"/><polygon points="90,26 134,58 112,96 66,92 48,58" fill="var(--teal-fill)" fill-opacity="0.55" stroke="var(--teal)" stroke-width="2"/><text x="90" y="11" text-anchor="middle" fill="var(--ink-muted)" font-size="8">HRV</text><text x="156" y="58" fill="var(--ink-muted)" font-size="8">SpO2</text><text x="128" y="115" fill="var(--ink-muted)" font-size="8">RHR</text><text x="42" y="115" fill="var(--ink-muted)" font-size="8">Resp</text><text x="12" y="58" fill="var(--ink-muted)" font-size="8">Temp</text></svg>`;
+        if (idx === 6) return `<div class="vs-top"><span class="vs-title">Skin Temp Delta (°C)</span><span class="chip green">+0.2 °C</span></div><div class="vbars" style="align-items:center">${[-0.4,0.1,-0.2,0.5,-0.1,0.3,0.2].map(d=>`<span style="height:${Math.abs(d)*65+6}px;background:${d>=0?'var(--amber)':'var(--blue)'}"></span>`).join("")}</div><div class="vdays"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b></div>`;
+        if (idx === 7) return `<div class="vs-top"><span class="vs-title">24h Heart Rate Scrubber</span><b id="${uid}-t" style="color:var(--teal)">08:00</b></div><div class="vs-card"><div id="${uid}-v" style="font-size:17px;font-weight:800">138 bpm · Morning Run</div></div><input class="range-in" type="range" min="0" max="4" value="2" data-scrub="${uid}" data-labels='["02:00|52 bpm · Deep Sleep","06:00|58 bpm · Resting HR","08:00|138 bpm · Morning Run","12:00|72 bpm · Midday","18:00|84 bpm · Walk"]'>`;
+        if (idx === 8) return `<div class="mini-grid-2">${[["HR","72 bpm","#48e0cf",[60,72,138,76,72]],["RHR","58 bpm","#67d67d",[60,59,58,58,58]],["HRV","68 ms","#b994f4",[60,66,64,70,68]],["SpO2","98%","#6cc4f7",[97,98,98,97,98]]].map(([l,v,c,pts])=>`<div class="mini-tile"><div class="row"><span class="muted">${l}</span><b style="margin:0;color:${c}">${v}</b></div>${svgPolyline(pts,c,"",26,120)}</div>`).join("")}</div>`;
+        if (idx === 9) return `<div class="vs-top"><span class="vs-title">Respiratory Rate</span><span class="chip green">15 brpm</span></div>${svgPolyline([14,15,15,14.5,16,15,15],"#67d67d","",82)}`;
+        if (idx === 10) return `<div class="vs-title">HR Distribution Histogram</div><div class="vbars">${[18,48,68,94,60,34,14].map(h=>`<span style="height:${h}%;background:var(--teal)"></span>`).join("")}</div><div class="vdays"><b>50</b><b>60</b><b>70</b><b>80</b><b>90</b><b>110</b><b>140</b></div>`;
+        if (idx === 11) return `<div class="vs-top"><span class="vs-title">Resting HR · 30d Trend</span><span class="chip green">-2 bpm</span></div><svg viewBox="0 0 280 74" style="height:74px"><path d="M4,24 H60 V30 H120 V42 H190 V48 H276" fill="none" stroke="var(--green)" stroke-width="3"/></svg>`;
+        if (idx === 12) return `<div class="vs-title">BP SYS vs DIA Scatter</div><svg viewBox="0 0 240 90" style="height:90px;background:var(--surface);border-radius:12px">${[[90,42],[112,38],[132,50],[155,34],[182,46]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5.5" fill="var(--blue)"/>`).join("")}<text x="12" y="82" fill="var(--ink-muted)" font-size="9">DIA 70–80 →</text></svg>`;
+        if (idx === 13) return `<div class="vs-title">Vitals Sync Coverage</div><div class="mini-grid-3">${[["HR",1],["RHR",1],["HRV",1],["SpO2",1],["Temp",1],["BP",0]].map(([l,ok])=>`<div class="mini-tile" style="text-align:center"><b style="color:${ok?'var(--green)':'var(--ink-dim)'};margin:0">${ok?'●':'○'}</b>${l}</div>`).join("")}</div>`;
+        if (idx === 14) return `<div class="vs-top"><span class="vs-title">Morning HR + HRV Dual</span><span class="chip purple">Raw</span></div>${svgPolyline([62,59,58,57,58],"#48e0cf","",36)}${svgPolyline([58,64,66,70,68],"#b994f4","",36)}`;
+        if (idx === 15) return `<div class="row" style="justify-content:center;gap:14px">${svgDonut([[68,"#48e0cf"],[32,"var(--surface-2)"]],"72","BPM NOW",102)}<div style="font-size:11.5px"><b>Range today</b><div class="muted">Min 52 bpm</div><div class="muted">Max 146 bpm</div></div></div>`;
+        if (idx === 16) return `<div class="hbars">${[["HR",62,"52–146","#48e0cf"],["HRV",74,"68 ms","#b994f4"],["SpO2",96,"98%","#6cc4f7"],["Resp",52,"15 brpm","#67d67d"]].map(([l,p,v,c])=>`<div class="hbar-row"><span>${l}</span><div class="pbar"><span style="width:${p}%;background:${c}"></span></div><b>${v}</b></div>`).join("")}</div>`;
+        if (idx === 17) return `<div class="vs-card" style="display:flex;flex-direction:column;gap:6px">${[["Heart Rate","72 bpm","52–146"],["Resting HR","58 bpm","Latest"],["HRV","68 ms","RMSSD"],["SpO2","98%","Latest"]].map(([l,v,s])=>`<div class="row" style="border-bottom:1px solid var(--divider);padding-bottom:4px"><span>${l}</span><span><b>${v}</b> <span class="muted">${s}</span></span></div>`).join("")}</div>`;
+        if (idx === 18) return `<div class="scroll-x">${[["HR","72 bpm","teal"],["HRV","68 ms","purple"],["RHR","58 bpm","green"],["SpO2","98%","blue"],["Temp","+0.2°C","amber"]].map(([l,v,c])=>`<div class="snap-pill"><span class="chip ${c}">${l}</span><div style="font-size:18px;font-weight:800;margin-top:6px">${v}</div></div>`).join("")}</div>`;
+        return `<div class="vs-card click" data-toggle="${uid}-d"><div class="vs-top"><div><span class="vs-hero">68 ms</span><div class="vs-sub">HRV RMSSD · Latest</div></div><span class="chip purple">7d ▾</span></div></div><div class="expand" id="${uid}-d" hidden>${svgPolyline([58,64,61,72,66,70,68],"#b994f4","",44)}</div>`;
+      }
+
+      // ACTIVITY (20 distinct)
+      if (cat === "activity") {
+        if (idx === 0) return `<div class="vs-top"><span class="vs-title">Hourly Steps</span><span class="chip teal">8,420 today</span></div><div class="vbars">${[5,2,0,0,0,28,96,74,52,38,44,20].map(h=>`<span style="height:${Math.max(h,4)}%;background:var(--teal)"></span>`).join("")}</div><div class="vdays"><b>0</b><b>4</b><b>8</b><b>10</b><b>12</b><b>16</b><b>20</b></div>`;
+        if (idx === 1) return `<div class="vs-top"><span class="vs-title">Cumulative Climb vs 7,500 Goal</span><span class="chip green">Met</span></div>${svgPolyline([100,200,2200,5100,6400,7600,8420],"#48e0cf","#00736b",86)}`;
+        if (idx === 2) return `<div class="row" style="justify-content:center;gap:14px"><svg viewBox="0 0 110 110" style="width:104px;height:104px"><circle cx="55" cy="55" r="46" fill="none" stroke="var(--teal-track)" stroke-width="9"/><circle cx="55" cy="55" r="46" fill="none" stroke="var(--teal)" stroke-width="9" stroke-dasharray="289 289" transform="rotate(-90 55 55)" stroke-linecap="round"/><circle cx="55" cy="55" r="34" fill="none" stroke="var(--amber-track)" stroke-width="9"/><circle cx="55" cy="55" r="34" fill="none" stroke="var(--amber)" stroke-width="9" stroke-dasharray="170 214" transform="rotate(-90 55 55)" stroke-linecap="round"/><circle cx="55" cy="55" r="22" fill="none" stroke="var(--blue-track)" stroke-width="9"/><circle cx="55" cy="55" r="22" fill="none" stroke="var(--blue)" stroke-width="9" stroke-dasharray="106 138" transform="rotate(-90 55 55)" stroke-linecap="round"/></svg><div style="font-size:11px;display:flex;flex-direction:column;gap:5px"><span><b style="color:var(--teal)">●</b> Steps 112%</span><span><b style="color:var(--amber)">●</b> Intensity 80%</span><span><b style="color:var(--blue)">●</b> Burn 77%</span></div></div>`;
+        if (idx === 3) return `<div class="vs-top"><span class="vs-title">7-Day Steps</span><span class="chip teal">54,210 wk</span></div><div class="vbars">${[94,50,76,84,42,68,100].map(h=>`<span style="height:${h}%;background:${h>=80?'var(--teal)':'var(--teal-fill)'}"></span>`).join("")}</div><div class="vdays"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b></div>`;
+        if (idx === 4) return `<div class="vs-top"><span class="vs-title">Moderate vs Vigorous</span><span class="chip amber">48 min</span></div><div class="pbar" style="height:26px"><span style="flex:30;background:var(--teal)"></span><span style="flex:18;background:var(--amber)"></span></div><div class="row"><span><b style="color:var(--teal)">■</b> Moderate 30m</span><span><b style="color:var(--amber)">■</b> Vigorous 18m</span></div>`;
+        if (idx === 5) return `<div class="vs-title">28-Day Activity Consistency</div><div class="matrix">${Array.from({length:28},(_,i)=>`<i style="background:${i%7===6?'var(--surface-2)':i%3===0?'var(--teal)':'var(--teal-fill)'}"></i>`).join("")}</div>`;
+        if (idx === 6) return `<div class="vs-top"><span class="vs-title">Distance Milestones</span><span class="chip teal">6.1 / 8 km</span></div><div class="pbar" style="height:14px"><span style="width:76%;background:var(--teal)"></span></div><div class="row muted"><span>0 km</span><span>2k</span><span>4k</span><span>6k</span><span>8k</span></div>`;
+        if (idx === 7) return `<div class="vs-top"><span class="vs-title">Energy Burn Split</span><span class="chip amber">2,140 kcal</span></div><div class="pbar" style="height:24px"><span style="flex:1678;background:var(--surface-2)"></span><span style="flex:462;background:var(--amber)"></span></div><div class="row"><span class="muted">Basal 1,678</span><span><b>Active 462 kcal</b></span></div>`;
+        if (idx === 8) return `<div class="vs-top"><span class="vs-title">Floors Climbed</span><span class="chip teal">14 / 20</span></div><div class="vbars" style="align-items:flex-end">${[1,2,4,6,8,11,14].map(n=>`<span style="height:${n*6}px;background:var(--teal);border-radius:3px"></span>`).join("")}</div>`;
+        if (idx === 9) return `<div class="vs-top"><span class="vs-title">Goal Preview Slider</span><b id="${uid}-t" style="color:var(--teal)">8,420 / 10,000</b></div><div class="pbar" style="height:14px"><span id="${uid}-bar" style="width:84%;background:var(--teal)"></span></div><input class="range-in" type="range" min="5000" max="15000" step="500" value="10000" data-goal="${uid}" data-cur="8420">`;
+        if (idx === 10) return `<div class="vs-title">Weekly Goal Streak</div><div class="row">${["M","T","W","T","F","S","S"].map((d,i)=>`<div style="flex:1;height:52px;border-radius:99px;background:${i===1||i===4?'var(--surface-2)':'var(--teal)'};color:${i===1||i===4?'var(--ink-muted)':'#003530'};display:grid;place-items:center;font-weight:800;font-size:11px">${i===1||i===4?d:'✓'}</div>`).join("")}</div>`;
+        if (idx === 11) return `<div class="vs-title">Peak Active Hours</div><svg viewBox="0 0 280 76" style="height:76px">${[12,56,42,68,26,34].map((h,i)=>`<line x1="${28+i*44}" y1="70" x2="${28+i*44}" y2="${70-h}" stroke="var(--amber)" stroke-width="2.5"/><circle cx="${28+i*44}" cy="${70-h}" r="5" fill="var(--amber)"/>`).join("")}</svg>`;
+        if (idx === 12) return `<div class="row" style="justify-content:center;gap:12px">${svgDonut([[48,"#f5b923"],[30,"#48e0cf"],[22,"#6cc4f7"]],"48m","ACTIVE",98)}<div style="font-size:11px"><div><b style="color:var(--amber)">●</b> Run 30m</div><div><b style="color:var(--teal)">●</b> Walk 18m</div></div></div>`;
+        if (idx === 13) return `<div class="vs-title">Today vs 7-Day Raw Avg</div><div class="hbars">${[["Steps",100,"8,420"],["7d Avg",82,"6,910"],["Burn",77,"462"],["Avg",68,"408"]].map(([l,p,v],i)=>`<div class="hbar-row"><span>${l}</span><div class="pbar"><span style="width:${p}%;background:${i%2===0?'var(--teal)':'var(--surface-2)'}"></span></div><b>${v}</b></div>`).join("")}</div>`;
+        if (idx === 14) return `${svgSemiGauge(84,"#48e0cf","OF 10,000 STEPS","8,420")}<div class="vs-sub" style="text-align:center">1,580 remaining today</div>`;
+        if (idx === 15) return `<div class="hbars">${[["Steps",84,"84%","#48e0cf"],["Burn",77,"77%","#f5b923"],["Dist",76,"76%","#6cc4f7"],["Floors",70,"70%","#b994f4"]].map(([l,p,v,c])=>`<div class="hbar-row"><span>${l}</span><div class="pbar" style="height:10px"><span style="width:${p}%;background:${c}"></span></div><b>${v}</b></div>`).join("")}</div>`;
+        if (idx === 16) return `<div class="vs-top"><span class="vs-title">100-Dot Goal Waffle (84%)</span><span class="chip teal">8,420</span></div><div class="waffle" style="grid-template-columns:repeat(20,1fr);gap:2px">${Array.from({length:60},(_,i)=>`<i style="background:${i<50?'var(--teal)':'var(--surface-2)'}"></i>`).join("")}</div>`;
+        if (idx === 17) return `<div class="vs-top"><span class="vs-title">Weekly Distance</span><span class="chip teal">6.1 km</span></div>${svgPolyline([4.2,5.8,3.9,7.1,6.4,5.2,6.1],"#48e0cf","#00736b",86)}`;
+        if (idx === 18) return `<div class="vs-card click" data-toggle="${uid}-d"><div class="row"><span><b>8,420 steps</b> <span class="muted">· 462 kcal · 48m</span></span><span class="chip teal">▾</span></div></div><div class="expand" id="${uid}-d" hidden>Distance: 6.1 km · Floors: 14 · Total burn: 2,140 kcal</div>`;
+        return `<div class="mini-grid-2">${[["Steps","8,420","teal"],["Distance","6.1 km","blue"],["Active","462 kcal","amber"],["Floors","14","purple"]].map(([l,v,c])=>`<div class="mini-tile" style="background:var(--${c}-track)"><span class="muted">${l}</span><b style="color:var(--${c})">${v}</b></div>`).join("")}</div>`;
+      }
+
+      // EXPLORE (20 distinct)
+      if (cat === "explore") {
+        const cats = [["Activity",12,14,"teal"],["Cardio",5,5,"purple"],["Sleep",2,2,"blue"],["Body",4,7,"amber"],["Vitals",3,5,"teal"],["Nutrition",0,2,"amber"],["Cycle",0,7,"purple"]];
+        if (idx === 0) return `<div class="mini-grid-2">${cats.slice(0,6).map(([n,g,t,c])=>`<div class="mini-tile"><div class="row"><span>${n}</span><b>${g}/${t}</b></div><div class="pbar" style="margin-top:5px"><span style="width:${(g/t)*100}%;background:var(--${c})"></span></div></div>`).join("")}</div>`;
+        if (idx === 1) return `<div class="filter-bar">${["All","Activity","Cardio","Sleep","Denied"].map((f,i)=>`<button class="fbtn ${i===0?'active':''}" data-tab="${uid}">${f}</button>`).join("")}</div><div class="mini-grid-2">${[["Steps","8,420"],["Sleep","7h 38m"],["HRV","68 ms"],["SpO2","98%"]].map(([l,v])=>`<div class="mini-tile"><span class="muted">${l}</span><b>${v}</b></div>`).join("")}</div>`;
+        if (idx === 2) return `<div class="row" style="justify-content:center;gap:14px">${svgDonut([[26,"#48e0cf"],[12,"#f5b923"],[4,"var(--surface-2)"]],"26/42","GRANTED",102)}<div style="font-size:11px"><div><b style="color:var(--teal)">●</b> 26 Granted</div><div><b style="color:var(--amber)">●</b> 12 Denied</div><div><b class="muted">●</b> 4 Unavail</div></div></div>`;
+        if (idx === 3) return `<div class="scroll-x">${cats.map(([n,g,t,c])=>`<div class="snap-pill"><span class="chip ${c}">${g}/${t}</span><div style="font-size:13px;font-weight:700;margin-top:5px">${n}</div></div>`).join("")}</div>`;
+        if (idx === 4) return `${cats.slice(0,3).map(([n,g,t,c],i)=>`<div class="vs-card click" style="padding:8px 10px" data-toggle="${uid}-${i}"><div class="row"><b>${n}</b><span class="chip ${c}">${g}/${t} ▾</span></div><div class="expand" id="${uid}-${i}" hidden>Granted metrics render sparklines cleanly here.</div></div>`).join("")}`;
+        if (idx === 5) return `<div class="mini-grid-2">${[["Steps","8,420","teal"],["Sleep","7h 38m","purple"],["HRV","68 ms","blue"],["Intensity","48m","amber"]].map(([l,v,c])=>`<div class="mini-tile" style="background:var(--${c}-track)"><span class="muted">${l}</span><b style="color:var(--${c})">${v}</b></div>`).join("")}</div>`;
+        if (idx === 6) return `<div class="filter-bar"><button class="fbtn active">Granted 26</button><button class="fbtn">Denied 12</button><button class="fbtn">Empty 4</button></div><div class="vs-card"><div class="row"><b>Steps</b><span class="chip green">8,420</span></div><div class="row" style="margin-top:6px"><b>Workouts</b><span class="chip teal">2 today</span></div></div>`;
+        if (idx === 7) return `<div class="vs-title">42 Record Types Heatmap</div><div class="matrix">${Array.from({length:42},(_,i)=>`<i style="background:${i<26?'var(--teal)':i<38?'var(--amber-track)':'var(--surface-2)'}"></i>`).join("")}</div><div class="vs-sub">Teal Granted · Amber Denied · Gray Unavail</div>`;
+        if (idx === 8) return `<div class="hbars">${[["Fitbit Air",80,"18 types"],["Phone HC",40,"6 types"],["RunCo",20,"2 types"]].map(([l,p,v])=>`<div class="hbar-row" style="grid-template-columns:66px 1fr 48px"><span>${l}</span><div class="pbar"><span style="width:${p}%;background:var(--teal)"></span></div><b>${v}</b></div>`).join("")}</div>`;
+        if (idx === 9) return `<div class="scroll-x">${[["Steps","8,420"],["Sleep","7h 38m"],["Run","5.0 km"]].map(([l,v])=>`<div class="snap-pill" style="border-left:3px solid var(--teal)"><b>${v}</b><div class="muted">${l}</div></div>`).join("")}</div><div class="vs-sub">Recently updated · 42 total record types</div>`;
+        if (idx === 10) return `<div style="display:grid;grid-template-columns:2fr 1fr;gap:5px;height:112px"><div class="vs-card" style="background:var(--teal-fill);color:#fff"><b>Activity</b><div>14 types</div></div><div style="display:grid;gap:5px"><div class="mini-tile" style="background:var(--purple-fill);color:#fff"><b>Body</b>7</div><div class="mini-tile" style="background:var(--blue-fill);color:#fff"><b>Cardio</b>5</div></div></div>`;
+        if (idx === 11) return `<div class="mini-grid-2">${cats.slice(0,4).map(([n,g,t,c])=>`<div class="mini-tile" style="border-left:4px solid var(--${c})"><b>${n}</b><span class="muted">${g} of ${t} granted</span></div>`).join("")}</div>`;
+        if (idx === 12) return `<div class="hbars">${cats.slice(0,5).map(([n,g,t,c])=>`<div class="hbar-row"><span>${n}</span><div class="pbar"><span style="width:${(g/t)*100}%;background:var(--${c})"></span></div><b>${g}/${t}</b></div>`).join("")}</div>`;
+        if (idx === 13) return `<div class="vs-card" style="border:1px dashed var(--amber)"><div class="row"><span><b>12 types denied</b></span><span class="chip amber">Grant</span></div></div><div class="mini-grid-2"><div class="mini-tile">Steps <b>8,420</b></div><div class="mini-tile">Sleep <b>7h 38m</b></div></div>`;
+        if (idx === 14) return `<div class="row" style="gap:8px;align-items:stretch"><div class="vs-card" style="flex:1"><div class="vs-sub">Active calories · 462 kcal</div><div class="vs-sub">Blood oxygen · 98%</div><div class="vs-sub">Distance · 6.1 km</div><div class="vs-sub">Floors climbed · 14</div></div><div style="font-size:9px;color:var(--teal);font-weight:800;display:flex;flex-direction:column;justify-content:space-between"><span>A</span><span>B</span><span>D</span><span>F</span><span>H</span><span>S</span></div></div>`;
+        if (idx === 15) return `<div class="row" style="justify-content:center;gap:12px">${svgDonut([[14,"#48e0cf"],[5,"#b994f4"],[7,"#f5b923"],[5,"#6cc4f7"],[11,"var(--surface-2)"]],"7","GROUPS",100)}<div class="vs-sub">Tap slice to inspect category</div></div>`;
+        if (idx === 16) return `<div class="vs-card">${cats.slice(0,4).map(([n,g,t])=>`<div class="row" style="padding:3px 0"><span>${n}</span><span style="color:var(--teal);letter-spacing:2px">${"●".repeat(Math.min(g,5))}${"○".repeat(Math.max(5-Math.min(g,5),0))}</span></div>`).join("")}</div>`;
+        if (idx === 17) return `<div class="scroll-x">${cats.slice(0,4).map(([n,g,t,c])=>`<div class="snap-pill" style="min-width:130px"><span class="chip ${c}">${n}</span><div style="font-size:18px;font-weight:800;margin-top:6px">${g}/${t}</div><div class="muted">granted types</div></div>`).join("")}</div>`;
+        if (idx === 18) return `<div class="row" style="align-items:stretch;gap:8px"><div style="width:76px;display:flex;flex-direction:column;gap:4px">${["Activity","Cardio","Sleep","Body"].map((c,i)=>`<span class="chip ${i===0?'teal':''}">${c}</span>`).join("")}</div><div class="vs-card" style="flex:1"><div class="vs-sub">Steps · 8,420</div><div class="vs-sub">Distance · 6.1 km</div><div class="vs-sub">Intensity · 48m</div></div></div>`;
+        return `<div class="vs-card click" data-toggle="${uid}-d"><div class="row"><b>26 of 42 types granted</b><span class="chip teal">Browse ▾</span></div></div><div class="expand" id="${uid}-d" hidden>Activity 12/14 · Cardio 5/5 · Sleep 2/2 · Body 4/7 · Vitals 3/5</div>`;
+      }
+
+      // SYNC DIAGNOSTICS (20 distinct)
+      if (idx === 0) return `${svgSemiGauge(18,"#67d67d","QUOTA USED TODAY","18%")}<div class="vs-sub" style="text-align:center">0 rate-limit hits · Safe headroom</div>`;
+      if (idx === 1) return `<div class="vs-title">Calls by Operation</div><div class="hbars">${[["readRec",64,"128","#48e0cf"],["changes",32,"64","#6cc4f7"],["agg()",18,"36","#b994f4"],["perms",8,"16","#67d67d"]].map(([l,p,v,c])=>`<div class="hbar-row"><span>${l}</span><div class="pbar"><span style="width:${p}%;background:${c}"></span></div><b>${v}</b></div>`).join("")}</div>`;
+      if (idx === 2) return `<div class="vs-top"><span class="vs-title">Permissions Mix (42 types)</span><span class="chip green">Healthy</span></div><div class="pbar" style="height:22px"><span style="flex:26;background:var(--green)"></span><span style="flex:12;background:var(--amber)"></span><span style="flex:4;background:var(--surface-2)"></span></div><div class="row"><span>26 Granted</span><span>12 Denied</span><span>4 Unavail</span></div>`;
+      if (idx === 3) return `<div class="vs-title">Cached Rows per Type</div><div class="vbars">${[96,72,58,42,36,24,18].map(h=>`<span style="height:${h}%;background:var(--teal)"></span>`).join("")}</div><div class="vdays"><b>HR</b><b>Stp</b><b>Slp</b><b>Dst</b><b>Cal</b><b>Int</b><b>Wkt</b></div>`;
+      if (idx === 4) return `<div class="row" style="justify-content:center;gap:12px">${svgDonut([[64,"#48e0cf"],[26,"#6cc4f7"],[10,"#b994f4"]],"1,420","ROWS",96)}<div style="font-size:11px"><div><b style="color:var(--teal)">●</b> Fitbit Air 64%</div><div><b style="color:var(--blue)">●</b> Phone 26%</div><div><b style="color:var(--purple)">●</b> RunCo 10%</div></div></div>`;
+      if (idx === 5) return `<div class="vs-title">Last 10 Sync Runs</div><div class="row">${[1,1,1,1,0,1,1,1,1,1].map(ok=>`<span style="width:18px;height:18px;border-radius:50%;background:${ok?'var(--green)':'var(--amber)'};display:grid;place-items:center;font-size:9px;color:#00200b;font-weight:900">${ok?'✓':'!'}</span>`).join("")}</div><div class="vs-sub">9 completed · 1 background-skipped</div>`;
+      if (idx === 6) return `<div class="vs-title">Backoff Ladder (Step 0)</div><div class="vbars" style="align-items:flex-end">${[[14,"1m"],[28,"2m"],[50,"5m"],[82,"15m"]].map(([h,l],i)=>`<span style="height:${h}px;background:${i===0?'var(--green)':'var(--surface-2)'};display:grid;place-items:center;font-size:9px;font-weight:800">${l}</span>`).join("")}</div>`;
+      if (idx === 7) return `<div class="mini-grid-2"><div class="mini-tile"><span class="muted">Status</span><b style="color:var(--green)">IDLE</b></div><div class="mini-tile"><span class="muted">Calls</span><b>244</b></div><div class="mini-tile"><span class="muted">Limits</span><b>0</b></div><div class="mini-tile"><span class="muted">Rows</span><b>1,420</b></div></div>`;
+      if (idx === 8) return `<div class="matrix">${Array.from({length:42},(_,i)=>`<i style="background:${i<26?'var(--green)':i<38?'var(--amber)':'var(--surface-2)'}"></i>`).join("")}</div><div class="vs-sub">Green synced · Amber denied · Gray unavail</div>`;
+      if (idx === 9) return `<div class="vs-top"><span class="vs-title">Local Storage Split</span><span class="chip blue">100% On-device</span></div><div class="pbar" style="height:22px"><span style="flex:88;background:var(--blue)"></span><span style="flex:12;background:var(--purple)"></span></div><div class="row"><span>health_cache.db · 2.4 MB</span><span>app_state · 320 KB</span></div>`;
+      if (idx === 10) return `<div class="row" style="justify-content:center;gap:12px">${svgDonut([[52,"#48e0cf"],[30,"#6cc4f7"],[18,"#b994f4"]],"244","CALLS",96)}<div style="font-size:11px"><div>readRecords 52%</div><div>getChanges 30%</div><div>aggregate 18%</div></div></div>`;
+      if (idx === 11) return `<div class="vs-card click" data-toggle="${uid}-d"><div class="row"><span><b style="color:var(--green)">●</b> Sync healthy · 244 calls</span><span class="chip">▾</span></div></div><div class="expand" id="${uid}-d" hidden>0 rate-limit hits · Last pull: COMPLETED · Backoff step 0</div>`;
+      if (idx === 12) return `<div class="waffle" style="grid-template-columns:repeat(14,1fr)">${Array.from({length:42},(_,i)=>`<i style="background:${i<26?'var(--green)':i<38?'var(--amber)':'var(--surface-2)'}"></i>`).join("")}</div>`;
+      if (idx === 13) return `<div class="vs-title">Rate-Limit Safety Gauge</div><div class="pbar" style="height:18px;background:linear-gradient(to right,var(--green),var(--amber),var(--red));position:relative"><i style="position:absolute;left:18%;top:-2px;bottom:-2px;width:4px;background:#fff;border-radius:4px"></i></div><div class="row muted"><span>Safe</span><span>Caution</span><span>Limit</span></div>`;
+      if (idx === 14) return `${["Delta Sync · COMPLETED","Guard · 244 calls","Permissions · 26/42"].map((t,i)=>`<div class="vs-card click" style="padding:7px 10px" data-toggle="${uid}-${i}"><div class="row"><b>${t}</b><span>▾</span></div><div class="expand" id="${uid}-${i}" hidden>Privacy-safe counts only — zero health values logged.</div></div>`).join("")}`;
+      if (idx === 15) return `<div class="vs-card" style="display:flex;flex-direction:column;gap:5px;font-size:11.5px"><div><b style="color:var(--green)">✓</b> 0 INTERNET permissions (INV-1)</div><div><b style="color:var(--green)">✓</b> 0 Health Connect WRITE APIs (INV-2)</div><div><b style="color:var(--green)">✓</b> Cloud backup disabled (allowBackup=false)</div><div><b style="color:var(--green)">✓</b> 0 health values in diagnostic logs</div></div>`;
+      if (idx === 16) return `<div class="hbars">${[["HR",95,"642"],["Steps",62,"410"],["Sleep",30,"198"],["Workouts",16,"104"]].map(([l,p,v])=>`<div class="hbar-row"><span>${l}</span><div class="pbar"><span style="width:${p}%;background:var(--blue)"></span></div><b>${v}</b></div>`).join("")}</div>`;
+      if (idx === 17) return `<div class="row" style="justify-content:center;gap:14px"><svg viewBox="0 0 110 110" style="width:98px;height:98px"><circle cx="55" cy="55" r="44" fill="none" stroke="var(--surface-2)" stroke-width="9"/><circle cx="55" cy="55" r="44" fill="none" stroke="var(--green)" stroke-width="9" stroke-dasharray="170 276" transform="rotate(-90 55 55)"/><circle cx="55" cy="55" r="32" fill="none" stroke="var(--surface-2)" stroke-width="9"/><circle cx="55" cy="55" r="32" fill="none" stroke="var(--teal)" stroke-width="9" stroke-dasharray="145 201" transform="rotate(-90 55 55)"/></svg><div style="font-size:11px"><div><b style="color:var(--green)">●</b> Granted 26/42</div><div><b style="color:var(--teal)">●</b> Synced 22/26</div></div></div>`;
+      if (idx === 18) return `<div class="scroll-x">${[["Fitbit Air","912 rows"],["Phone HC","368 rows"],["RunCo","140 rows"]].map(([l,v])=>`<div class="snap-pill"><span class="chip teal">${l}</span><div style="font-size:15px;font-weight:800;margin-top:5px">${v}</div></div>`).join("")}</div>`;
+      return `<div class="vs-card click" data-toggle="${uid}-d"><div class="row"><span><b style="color:var(--green)">✓</b> All systems healthy</span><span class="chip green">Raw ▾</span></div></div><div class="expand" id="${uid}-d" hidden>244 calls · 0 rate limits · 1,420 rows · 26/42 granted</div>`;
+    }
+
+    function renderTabs() {
+      const el = document.getElementById("cat-tabs");
+      el.innerHTML = CATEGORIES.map(c => {
+        const count = [...picks].filter(p => p.startsWith(c.id + ":")).length;
+        return `<button class="ctab ${c.id === activeCat ? "active" : ""}" data-cat="${c.id}">${c.emoji} ${c.label} <span class="badge">${count ? count + "★" : "20"}</span></button>`;
+      }).join("");
+      el.querySelectorAll(".ctab").forEach(btn => {
+        btn.addEventListener("click", () => { activeCat = btn.dataset.cat; renderTabs(); renderGrid(); });
+      });
+    }
+
+    function renderGrid() {
+      const meta = CATEGORIES.find(c => c.id === activeCat);
+      document.getElementById("cat-banner").innerHTML = `<h2>${meta.emoji} ${meta.label} — 20 Interactive Variants</h2><span>${meta.dump}</span>`;
+      const grid = document.getElementById("grid");
+      grid.innerHTML = TITLES[activeCat].map((title, i) => {
+        const num = i + 1;
+        const key = `${activeCat}:${num}`;
+        const picked = picks.has(key);
+        return `
+          <article class="vcard ${picked ? "picked" : ""}" id="card-${key}">
+            <div class="vhdr">
+              <div><span class="vnum">#${num}</span><h3>${title}</h3><p>${DESCS[activeCat][i]}</p></div>
+              <button class="pbtn" data-pick="${key}">${picked ? "✓ Picked" : "♥ Pick"}</button>
+            </div>
+            <div class="viz-surface">${buildViz(activeCat, i)}</div>
+          </article>`;
+      }).join("");
+
+      // Bind interactions
+      grid.querySelectorAll("[data-out]").forEach(el => {
+        el.addEventListener("click", () => {
+          const out = document.getElementById(el.dataset.out);
+          if (out) out.innerHTML = `<span>Selected</span><b>${el.dataset.txt}</b>`;
+        });
+      });
+      grid.querySelectorAll("[data-toggle]").forEach(el => {
+        el.addEventListener("click", () => {
+          const t = document.getElementById(el.dataset.toggle);
+          if (t) t.hidden = !t.hidden;
+        });
+      });
+      grid.querySelectorAll("[data-scrub]").forEach(inp => {
+        const labels = JSON.parse(inp.dataset.labels);
+        inp.addEventListener("input", () => {
+          const [tm, txt] = labels[Number(inp.value)].split("|");
+          document.getElementById(`${inp.dataset.scrub}-t`).textContent = tm;
+          document.getElementById(`${inp.dataset.scrub}-v`).textContent = txt;
+        });
+      });
+      grid.querySelectorAll("[data-goal]").forEach(inp => {
+        inp.addEventListener("input", () => {
+          const cur = Number(inp.dataset.cur), goal = Number(inp.value);
+          document.getElementById(`${inp.dataset.goal}-t`).textContent = `${cur.toLocaleString()} / ${goal.toLocaleString()}`;
+          document.getElementById(`${inp.dataset.goal}-bar`).style.width = `${Math.min(100, (cur / goal) * 100)}%`;
+        });
+      });
+      grid.querySelectorAll("[data-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          grid.querySelectorAll(`[data-tab="${btn.dataset.tab}"]`).forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+        });
+      });
+      grid.querySelectorAll("[data-pick]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const k = btn.dataset.pick;
+          if (picks.has(k)) picks.delete(k); else picks.add(k);
+          renderTabs();
+          updateCopyBtn();
+          const card = document.getElementById(`card-${k}`);
+          card.classList.toggle("picked", picks.has(k));
+          btn.textContent = picks.has(k) ? "✓ Picked" : "♥ Pick";
+        });
+      });
+    }
+
+    function updateCopyBtn() {
+      const btn = document.getElementById("copy-picks");
+      btn.textContent = picks.size ? `Copy ${picks.size} Pick(s)` : "Picks: 0 (tap ♥)";
+    }
+
+    document.getElementById("copy-picks").addEventListener("click", () => {
+      if (!picks.size) return;
+      const summary = [...picks].sort().join(", ");
+      if (navigator.clipboard) navigator.clipboard.writeText(`Data Viz picks: ${summary}`);
+      document.getElementById("copy-picks").textContent = `Copied (${picks.size})!`;
+      setTimeout(updateCopyBtn, 1500);
+    });
+
+    document.querySelectorAll("#mode-seg button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.mode = btn.dataset.mode;
+        document.querySelectorAll("#mode-seg button").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+    document.querySelectorAll("#layout-seg button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.layout = btn.dataset.layout;
+        document.querySelectorAll("#layout-seg button").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    renderTabs();
+    renderGrid();
+  </script>
+</body>
+</html>

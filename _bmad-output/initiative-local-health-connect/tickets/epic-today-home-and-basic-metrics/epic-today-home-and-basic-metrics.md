@@ -57,6 +57,8 @@ The author views raw Health Connect metrics inside the locked `Today` Home scree
 - **E03-REQ-09 — Denied permission empty state:** IF a metric permission is denied or revoked, THEN the UI shall show a grant affordance while keeping granted metrics visible. (`INV-4`)
 - **E03-REQ-10 — Stable deep-link URI constants:** The navigation layer shall publish canonical internal deep-link URIs for `Today's Track` and a basic workout detail route upgraded later by `E08`.
 - **E03-REQ-11 (OQ-1) — Stage 1 dogfooding flow:** The `Today` screen and basic metric viewer shall render real synced records on Samsung One UI to gather Stage 1 feedback.
+- **E03-REQ-12 — Full available metric catalog on Today:** The `Today` Focus grid and picker shall expose all 42 synced Health Connect record types from `health_cache.db` using human-readable titles (no Kotlin `*Record` class names), rather than limiting `Today` to the initial 12-metric pool. (`INV-4`)
+- **E03-REQ-13 — Latest available and multi-day data on Today:** WHEN a metric or timeline has no record inside today's local date window, THEN the `Today` screen shall surface the latest available cached value with its date/timestamp and allow browsing all available cached dates and records on `Today` and `Today's Track`, showing raw values only until `E02` rules apply. (`INV-3`, `INV-4`)
 
 ## Story Coverage Matrix
 
@@ -64,6 +66,7 @@ The author views raw Health Connect metrics inside the locked `Today` Home scree
 | --- | --- | --- | --- | --- |
 | **S1** | `Today / Explore / You` shell, dynamic theme, 3-slot carousel, `Edit (N)`, `Today's Track`, deep-links, and raw detail sheets | `E03-REQ-01`, `E03-REQ-02`, `E03-REQ-03`, `E03-REQ-04`, `E03-REQ-05`, `E03-REQ-06`, `E03-REQ-07`, `E03-REQ-10` | `INV-1`, `INV-3`, `INV-4` | `OQ-1` |
 | **S2** | Basic all-metric viewer with provenance and partial-permission grant affordances (`hitl` dogfood check) | `E03-REQ-08`, `E03-REQ-09`, `E03-REQ-11` | `INV-1`, `INV-2`, `INV-4` | `OQ-1` |
+| **S3** | All available Health Connect data on `Today` (all 42 record types in picker/grid + latest available readings with timestamps and multi-day browsing) | `E03-REQ-12`, `E03-REQ-13` | `INV-1`, `INV-2`, `INV-3`, `INV-4` | `OQ-1` |
 
 ## Done when
 
@@ -72,6 +75,7 @@ The author views raw Health Connect metrics inside the locked `Today` Home scree
 - Basic all-metric viewer inspects every granted Health Connect record type with provenance and shows grant affordances for denied types (`INV-4`, `E03-REQ-08`, `E03-REQ-09`).
 - Canonical internal deep-link URI constants, theme hook, and routine-target consumer contract are exposed for downstream epics (`E03-REQ-10`, `E03-REQ-02`, `E03-REQ-05`).
 - Author completes Stage 1 dogfooding on real Health Connect data (`OQ-1`, `E03-REQ-11`).
+- `Today` exposes all available cached Health Connect record types (42 catalog types) and surfaces latest available readings with timestamps plus multi-day browsing when today has no records (`E03-REQ-12`, `E03-REQ-13`, `INV-3`, `INV-4`).
 
 ## Boundaries
 
@@ -96,4 +100,5 @@ The author views raw Health Connect metrics inside the locked `Today` Home scree
 - Decision (2026-12-19): Navigation uses PRD `Today / Explore / You` (`DESIGN.md` supplies visual design language only).
 - Decision (2026-12-19): Stage 1 shows raw Health Connect metrics only (no derived sleep score or unresearched interpretations until `E02` lands).
 - Decision (2026-12-19): No epic PRD needed for Stage 1 — `DESIGN.md`, locked HTML prototype, PRD, and Architecture Spine already lock the screens and contracts.
+- Decision (2026-12-25): Scope correction (`S3` / `3.3`) — Expand `Today` beyond today's date window and the initial 12-metric pool so users can see all available cached Health Connect data on `Today` (all 42 record types plus latest-available fallback with timestamps and multi-day browsing). Keeps `S1`/`S2` history intact and preserves `E07`–`E09` ownership of deep-dive insights, routes/splits, baselines, citations, and optional FHIR Health Vault.
 - Parked: `OQ-3` — Home detail-sheet visual polish waits for Sally (`ux-system` / `ux-epic`) after `E02` research completes.

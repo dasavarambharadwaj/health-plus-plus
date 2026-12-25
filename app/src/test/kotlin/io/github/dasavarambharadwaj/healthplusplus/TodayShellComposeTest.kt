@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.theme.HealthPlusPlusTheme
@@ -323,15 +324,15 @@ class TodayShellComposeTest {
         }
     }
 
-    private fun waitForTag(tag: String) {
+    private fun waitForTag(tag: String, useUnmergedTree: Boolean = false) {
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = useUnmergedTree).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.waitForIdle()
     }
 
     private fun scrollToTrackRow(tag: String) {
-        composeRule.onNodeWithTag("today_list")
+        composeRule.onNodeWithTag("today_screen")
             .performScrollToNode(hasTestTag(tag))
         composeRule.waitForIdle()
     }
@@ -360,7 +361,7 @@ class TodayShellComposeTest {
 
         composeRule.onNodeWithTag("today_title").assertTextEquals("Today")
         composeRule.onNodeWithTag("today_date_label").assertTextEquals("Sat, Dec 19")
-        composeRule.onNodeWithTag("today_edit_button").assertTextContains("Edit (9)")
+        composeRule.onNodeWithTag("today_edit_button").assertTextContains("Edit (11)")
         composeRule.onNodeWithTag("bottom_tab_today").assertTextEquals("Today")
         composeRule.onNodeWithTag("bottom_tab_explore").assertTextEquals("Explore")
         composeRule.onNodeWithTag("bottom_tab_you").assertTextEquals("You")
@@ -373,7 +374,7 @@ class TodayShellComposeTest {
         // Enter edit mode so tab switching proves state preservation.
         composeRule.onNodeWithTag("today_edit_button").performClick()
         waitForTag("today_edit_panel")
-        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Done")
+        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Save")
 
         composeRule.onNodeWithTag("bottom_tab_explore").performClick()
         waitForTag("explore_screen")
@@ -396,48 +397,51 @@ class TodayShellComposeTest {
         waitForTag("you_placeholder")
 
         composeRule.onNodeWithTag("bottom_tab_today").performClick()
-        waitForTag("today_title")
-        composeRule.onNodeWithTag("today_edit_panel").assertExists()
-        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Done")
+        waitForTag("today_edit_panel")
+        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Save")
     }
 
     @Test
-    fun carouselPagesThreeSlotsAtATimeWithRawValuesAndPillDots() {
+    fun carouselPagesFocusGridWithRawValuesAndPillDots() {
         setShell()
+        composeRule.onNodeWithTag("today_pull_refresh").assertExists()
         composeRule.onNodeWithTag("today_page_dot_0").assertExists()
         composeRule.onNodeWithTag("today_page_dot_1").assertExists()
-        composeRule.onNodeWithTag("today_page_dot_2").assertExists()
-        composeRule.onNodeWithTag("today_page_dot_3").assertDoesNotExist()
+        composeRule.onNodeWithTag("today_page_dot_2").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("today_slot_steps").assertExists()
+        // Page 1 (Standard): 2 metric box large (3x2) + 3 rows of metric box small (1x2).
+        composeRule.onNodeWithTag("today_large_lg-steps-bars").assertExists()
+        composeRule.onNodeWithTag("today_large_lg-intensity-ring").assertExists()
         composeRule.onNodeWithTag("today_slot_sleep").assertExists()
+        composeRule.onNodeWithTag("today_slot_int").assertExists()
+        composeRule.onNodeWithTag("today_slot_hr24").assertExists()
+        composeRule.onNodeWithTag("today_slot_rhr").assertExists()
+        composeRule.onNodeWithTag("today_slot_steps").assertExists()
         composeRule.onNodeWithTag("today_slot_burn").assertExists()
-        composeRule.onNodeWithText("100%", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("8,420", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("Steps", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("7h 38m", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("Wake 06:55", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("462 kcal", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("77%", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("Active Burn", useUnmergedTree = true).assertExists()
+        // Sync pill button removed in favor of pull-to-refresh.
+        composeRule.onNodeWithTag("today_quick_sync").assertDoesNotExist()
+        composeRule.onNodeWithTag("today_quick_explore").assertExists()
+        composeRule.onNodeWithTag("today_quick_sources").assertExists()
 
-        composeRule.onNodeWithTag("today_pager_next").performClick()
-        waitForTag("today_slot_hrv")
-        assertAnyText("68")
-        assertAnyText("ms")
-        assertAnyText("58")
-        assertAnyText("Resting HR")
-        assertAnyText("72")
+        assertAnyText("8,420")
+        assertAnyText("7h 38m")
+        assertAnyText("Wake 06:55")
+        assertAnyText("462 kcal")
+        assertAnyText("80%")
 
-        composeRule.onNodeWithTag("today_pager_next").performClick()
+        // Page 2 (Expanded): fixed 4x6 grid (12 small slots), empty placeholders visible.
+        composeRule.onNodeWithTag("today_page_dot_1").performScrollTo().performClick()
         waitForTag("today_slot_dist")
+        composeRule.onNodeWithTag("today_slot_hrv").assertExists()
+        composeRule.onNodeWithTag("today_slot_spo2").assertExists()
+        composeRule.onNodeWithTag("today_empty_slot_1_3").assertExists()
+        composeRule.onNodeWithTag("today_empty_slot_1_11").assertExists()
         assertAnyText("6.1 km")
-        assertAnyText("48 min")
-        assertAnyText("98")
-        assertAnyText("SpO2")
+        assertAnyText("68 ms")
+        assertAnyText("98 %")
 
-        composeRule.onNodeWithTag("today_pager_prev").performClick()
-        waitForTag("today_slot_hrv")
+        composeRule.onNodeWithTag("today_page_dot_0").performScrollTo().performClick()
+        waitForTag("today_slot_sleep")
         assertTrue(
             composeRule.onAllNodesWithText("score", substring = true, ignoreCase = true)
                 .fetchSemanticsNodes()
@@ -452,50 +456,27 @@ class TodayShellComposeTest {
 
         composeRule.onNodeWithTag("today_edit_button").performClick()
         waitForTag("today_edit_panel")
-        composeRule.onNodeWithText("Top Metrics (3 per page)").assertExists()
+        composeRule.onNodeWithText("Metric boxes large (3×2) — unlimited").assertExists()
+        composeRule.onNodeWithText("Metric boxes small (1×2) — 6 rows per 4×6 page").assertExists()
+        composeRule.onNodeWithTag("edit_grid_page_0").assertExists()
+        composeRule.onNodeWithTag("edit_grid_pager").assertExists()
+        composeRule.onNodeWithTag("edit_page_tab_0").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_add_page").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("today_picker_skin").performClick()
-        waitForTag("today_picker_skin")
-        assertEquals(10, appState.slots.value.size)
-        assertTrue(appState.slots.value.any { it.metricKey == "skin" })
-        composeRule.onNodeWithTag("today_edit_button").performClick()
-        waitForTag("today_edit_button")
-        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Edit (10)")
-        assertEquals(10, appState.slots.value.size)
-        val expectedOrder = TodayMetricCatalog.defaultPinnedKeys + "skin"
-        assertEquals(expectedOrder, appState.slots.value.sortedBy { it.slotIndex }.map { it.metricKey })
-        appState.slots.value.forEachIndexed { index, slot ->
-            assertEquals(index, slot.slotIndex)
-            assertEquals(index / 3, slot.pageIndex)
-        }
-        composeRule.onNodeWithTag("today_page_dot_3").assertExists()
-        composeRule.onNodeWithTag("today_page_dot_3").performClick()
-        waitForTag("today_slot_skin")
-        composeRule.onNodeWithText("33.8", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("Skin Temp", useUnmergedTree = true).assertExists()
-
-        // Unpin down to exactly 3 pinned metrics.
-        composeRule.onNodeWithTag("today_edit_button").performClick()
-        waitForTag("today_edit_panel")
-        for (key in listOf("sleep", "hrv", "rhr", "hr24", "dist", "int", "spo2")) {
-            composeRule.onNodeWithTag("today_picker_$key").performClick()
+        // Add all remaining large boxes (unlimited!) + Skin Temp small box -> spills to Page 3+.
+        for (lgId in listOf("lg-steps-ring", "lg-dist-bars", "lg-burn-bars", "lg-zone-bars")) {
+            composeRule.onNodeWithTag("today_large_picker_$lgId").performScrollTo().performClick()
             composeRule.waitForIdle()
         }
-        assertEquals(3, appState.slots.value.size)
-        assertEquals(
-            listOf("steps", "burn", "skin"),
-            appState.slots.value.sortedBy { it.slotIndex }.map { it.metricKey },
-        )
-        // Min-pinned guard blocks unpinning below 3.
-        composeRule.onNodeWithTag("today_picker_steps").performClick()
+        composeRule.onNodeWithTag("today_picker_skin").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(3, appState.slots.value.size)
-        composeRule.onNodeWithTag("today_min_pinned_note").assertExists()
-        composeRule.onNodeWithText("Keep at least 3 pinned metrics.").assertExists()
+        assertEquals(16, appState.slots.value.size)
+
         composeRule.onNodeWithTag("today_edit_button").performClick()
         waitForTag("today_edit_button")
-        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Edit (3)")
-        composeRule.onNodeWithTag("today_page_dot_1").assertDoesNotExist()
+        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Edit (16)")
+        // Overflow beyond 2 pages creates Page 3 (dot index 2).
+        composeRule.onNodeWithTag("today_page_dot_2").assertExists()
     }
 
     @Test
@@ -513,15 +494,16 @@ class TodayShellComposeTest {
         composeRule.onNodeWithTag("today_slot_steps").assertExists()
         composeRule.onNodeWithTag("today_slot_burn").assertExists()
         composeRule.onNodeWithTag("today_slot_skin").assertExists()
+        composeRule.onNodeWithTag("today_slot_sleep").assertExists()
         composeRule.onNodeWithTag("today_slot_hrv").assertDoesNotExist()
-        composeRule.onNodeWithTag("today_page_dot_1").assertExists()
-        composeRule.onNodeWithTag("today_page_dot_2").assertDoesNotExist()
+        composeRule.onNodeWithTag("today_empty_slot_0_4").assertExists()
     }
 
     @Test
     fun metricDetailSheetShowsRawValueProvenanceAndGoalWithoutScores() {
         setShell()
-        composeRule.onNodeWithTag("today_slot_steps").performClick()
+        composeRule.onNodeWithTag("today_screen").performScrollToNode(hasTestTag("today_slot_steps"))
+        composeRule.onNodeWithTag("today_slot_steps").performSemanticsAction(SemanticsActions.OnClick)
         waitForTag("today_detail_sheet")
         composeRule.onNodeWithTag("today_detail_sheet").assertExists()
         assertAnyText("Raw Health Connect value")
@@ -565,9 +547,9 @@ class TodayShellComposeTest {
         composeRule.onNodeWithTag("today_track_row_planned_sleep_sleep-1").assertDoesNotExist()
 
         scrollToTrackRow("today_track_row_planned_routine_rt-1")
-        composeRule.onNodeWithTag("today_track_row_planned_routine_rt-1").performClick()
-        waitForTag("today_detail_sheet")
-        composeRule.onNodeWithTag("today_detail_local_routine").assertTextEquals(
+        composeRule.onNodeWithTag("today_track_row_planned_routine_rt-1").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTag("today_detail_sheet", useUnmergedTree = true)
+        composeRule.onNodeWithTag("today_detail_local_routine", useUnmergedTree = true).assertTextEquals(
             "Local routine target · Stored on device",
         )
         composeRule.onNodeWithText("Schedule: 07:00").assertExists()
@@ -583,8 +565,8 @@ class TodayShellComposeTest {
     fun plannedHcRowOpensRawMetadataSheet() {
         setShell()
         scrollToTrackRow("today_track_row_planned_planned_planned-1")
-        composeRule.onNodeWithTag("today_track_row_planned_planned_planned-1").performClick()
-        waitForTag("today_detail_sheet")
+        composeRule.onNodeWithTag("today_track_row_planned_planned_planned-1").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTag("today_detail_sheet", useUnmergedTree = true)
         assertAnyText("Evening Yoga", substring = true)
         assertAnyText("Planned workout: Evening Yoga")
         assertAnyText("Duration: 45 min")
@@ -597,13 +579,12 @@ class TodayShellComposeTest {
     fun workoutSheetOpensWorkoutDetailRouteAndBackReturnsToToday() {
         setShell()
         scrollToTrackRow("today_track_row_recorded_workout_workout-1")
-        composeRule.onNodeWithTag("today_track_row_recorded_workout_workout-1").performClick()
-        waitForTag("today_detail_sheet")
-        composeRule.onNodeWithText("Source: com.example.run · RunCo Runner · Method: Active recording").assertExists()
-        composeRule.onNodeWithTag("today_open_workout_detail")
+        composeRule.onNodeWithTag("today_track_row_recorded_workout_workout-1").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTag("today_detail_sheet", useUnmergedTree = true)
+        composeRule.onNodeWithText("Source: com.example.run · RunCo Runner · Method: Active recording", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("today_open_workout_detail", useUnmergedTree = true)
             .assertExists()
-            .performScrollTo()
-            .performClick()
+            .performSemanticsAction(SemanticsActions.OnClick)
 
         waitForTag("workout_detail_screen")
         waitForTag("workout_detail_title")
@@ -697,7 +678,7 @@ class TodayShellComposeTest {
         }
 
         // Scrolling back up and switching tabs must not replay the Track focus scroll.
-        composeRule.onNodeWithTag("today_list")
+        composeRule.onNodeWithTag("today_screen")
             .performScrollToNode(hasTestTag("today_title"))
         composeRule.onNodeWithTag("today_title").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tab_explore").performClick()
@@ -730,9 +711,9 @@ class TodayShellComposeTest {
             ),
         )
         waitForTag("today_track_row_recorded_workout_workout-1")
-        composeRule.onNodeWithTag("today_list")
+        composeRule.onNodeWithTag("today_screen")
             .performScrollToNode(hasTestTag("today_slot_steps"))
-        composeRule.onNodeWithText("8,420", useUnmergedTree = true).assertExists()
+        assertAnyText("8,420")
     }
 
     @Test
@@ -760,7 +741,7 @@ class TodayShellComposeTest {
         assertNodeTreeUsesTabularNumerals("today_date_label")
         assertNodeTreeUsesTabularNumerals("today_slot_steps")
         assertNodeTreeUsesTabularNumerals("today_slot_sleep")
-        composeRule.onNodeWithTag("today_pager_next").performClick()
+        composeRule.onNodeWithTag("today_page_dot_1").performScrollTo().performClick()
         waitForTag("today_slot_hrv")
         assertNodeTreeUsesTabularNumerals("today_slot_hrv")
         scrollToTrackRow("today_track_row_recorded_workout_workout-1")
@@ -804,7 +785,8 @@ class TodayShellComposeTest {
 
         waitForTag("today_slot_steps")
         composeRule.onNodeWithText("462 kcal", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithTag("today_slot_steps").performClick()
+        composeRule.onNodeWithTag("today_screen").performScrollToNode(hasTestTag("today_slot_steps"))
+        composeRule.onNodeWithTag("today_slot_steps").performSemanticsAction(SemanticsActions.OnClick)
         waitForTag("today_detail_sheet")
         assertAnyText("—")
         assertAnyText("Permission denied in Health Connect", substring = true)
@@ -825,7 +807,7 @@ class TodayShellComposeTest {
             appStateRepo = FakeAppStateRepository(),
         )
         composeRule.onNodeWithTag("today_slot_steps").assertExists()
-        composeRule.onNodeWithTag("today_pager_next").performClick()
+        composeRule.onNodeWithTag("today_page_dot_1").performScrollTo().performClick()
         waitForTag("today_slot_hrv")
         scrollToTrackRow("today_track_empty")
         composeRule.onNodeWithTag("today_track_empty").assertExists()

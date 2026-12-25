@@ -30,14 +30,130 @@ object HealthSpacing {
     val Space4 = 18.dp
     val Space5 = 22.dp
     val Space6 = 32.dp
-    val CompactHorizontalMargin = 20.dp
+    val CompactHorizontalMargin = 16.dp
+    val FocusGridGap = 12.dp
 }
 
 object HealthRadii {
-    val Small = 12.dp
-    val Medium = 20.dp
-    val Large = 24.dp
+    val Small = 18.dp
+    val Medium = 22.dp
+    val Large = 26.dp
     val ExtraLarge = 34.dp
+}
+
+/**
+ * Google Health Material 3 Expressive category tile colors matching the approved prototype
+ * (teal activity, amber intensity/weight, purple sleep, blue clinical/vitals).
+ */
+@Immutable
+data class HealthCategoryPalette(
+    val fill: Color,
+    val track: Color,
+    val bright: Color,
+    val iconBg: Color,
+)
+
+@Immutable
+data class HealthFocusColors(
+    val background: Color,
+    val surface: Color,
+    val surfaceEmpty: Color,
+    val surfaceHigh: Color,
+    val teal: HealthCategoryPalette,
+    val amber: HealthCategoryPalette,
+    val purple: HealthCategoryPalette,
+    val blue: HealthCategoryPalette,
+    val editPillBg: Color,
+    val editPillInk: Color,
+    val addBadgeBg: Color,
+    val chipDarkBg: Color,
+    val neutralIconBg: Color,
+    val greenIcon: Color,
+    val blueIcon: Color,
+    val labelOnFilled: Color,
+    val valueOnFilled: Color,
+)
+
+object HealthFocusPalettes {
+    val Dark = HealthFocusColors(
+        background = Color(0xFF121315),
+        surface = Color(0xFF222427),
+        surfaceEmpty = Color(0xFF1B1D20),
+        surfaceHigh = Color(0xFF2B2E33),
+        teal = HealthCategoryPalette(
+            fill = Color(0xFF00736B),
+            track = Color(0xFF003E3A),
+            bright = Color(0xFF48E0CF),
+            iconBg = Color(0xFF004E49),
+        ),
+        amber = HealthCategoryPalette(
+            fill = Color(0xFFB88400),
+            track = Color(0xFF523B00),
+            bright = Color(0xFFF5B923),
+            iconBg = Color(0xFF463200),
+        ),
+        purple = HealthCategoryPalette(
+            fill = Color(0xFF7D4CC4),
+            track = Color(0xFF3E2563),
+            bright = Color(0xFFB994F4),
+            iconBg = Color(0xFF362056),
+        ),
+        blue = HealthCategoryPalette(
+            fill = Color(0xFF0D5A87),
+            track = Color(0xFF06314A),
+            bright = Color(0xFF6CC4F7),
+            iconBg = Color(0xFF083956),
+        ),
+        editPillBg = Color(0xFF1B3B5C),
+        editPillInk = Color(0xFFD2E7FF),
+        addBadgeBg = Color(0xFF2A5699),
+        chipDarkBg = Color(0xFF16181A),
+        neutralIconBg = Color(0x14FFFFFF),
+        greenIcon = Color(0xFF67D67D),
+        blueIcon = Color(0xFF6E9BE8),
+        labelOnFilled = Color(0xD1FFFFFF),
+        valueOnFilled = Color(0xFFFFFFFF),
+    )
+
+    val Light = HealthFocusColors(
+        background = Color(0xFFF5F6F8),
+        surface = Color(0xFFE8EAEE),
+        surfaceEmpty = Color(0xFFEEF0F3),
+        surfaceHigh = Color(0xFFDFE2E8),
+        teal = HealthCategoryPalette(
+            fill = Color(0xFFB4ECE6),
+            track = Color(0xFFD9F1EE),
+            bright = Color(0xFF006A62),
+            iconBg = Color(0xFF9FE1DA),
+        ),
+        amber = HealthCategoryPalette(
+            fill = Color(0xFFF9DEA0),
+            track = Color(0xFFF3E9D2),
+            bright = Color(0xFF8D6300),
+            iconBg = Color(0xFFF5CF77),
+        ),
+        purple = HealthCategoryPalette(
+            fill = Color(0xFFE1D0F9),
+            track = Color(0xFFECE4F5),
+            bright = Color(0xFF5E2FA3),
+            iconBg = Color(0xFFD2B9F5),
+        ),
+        blue = HealthCategoryPalette(
+            fill = Color(0xFFC6E4F7),
+            track = Color(0xFFDEEDF6),
+            bright = Color(0xFF0A527A),
+            iconBg = Color(0xFFAFD8F2),
+        ),
+        editPillBg = Color(0xFFD3E5FB),
+        editPillInk = Color(0xFF0E355A),
+        addBadgeBg = Color(0xFF2A5699),
+        chipDarkBg = Color(0xFFDDE1E7),
+        neutralIconBg = Color(0x12000000),
+        greenIcon = Color(0xFF1F7A38),
+        blueIcon = Color(0xFF1D56A8),
+        labelOnFilled = Color(0xB8000000),
+        valueOnFilled = Color(0xFF171A1F),
+    )
 }
 
 object HealthStatusColors {
@@ -222,3 +338,5 @@ val LocalHealthColors = staticCompositionLocalOf {
         borderSubtle = p.borderSubtle,
     )
 }
+
+val LocalHealthFocusColors = staticCompositionLocalOf { HealthFocusPalettes.Dark }

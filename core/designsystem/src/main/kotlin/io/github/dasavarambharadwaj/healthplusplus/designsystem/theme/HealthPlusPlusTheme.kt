@@ -4,7 +4,9 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -14,12 +16,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthExtendedColors
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthFocusPalettes
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSeedPalettes
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthThemeMode
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthThemeSeed
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthTypography
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.SeedPalette
 
 val HealthShapes = Shapes(
@@ -80,6 +84,7 @@ private fun SeedPalette.toDarkColorScheme(amoled: Boolean): ColorScheme {
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HealthPlusPlusTheme(
     themeMode: HealthThemeMode = HealthThemeMode.SYSTEM,
@@ -132,9 +137,20 @@ fun HealthPlusPlusTheme(
         borderSubtle = colorScheme.outlineVariant,
     )
 
-    CompositionLocalProvider(LocalHealthColors provides extendedColors) {
-        MaterialTheme(
+    val baseFocusColors = if (isDark) HealthFocusPalettes.Dark else HealthFocusPalettes.Light
+    val focusColors = if (isAmoled) {
+        baseFocusColors.copy(background = HealthSeedPalettes.AmoledSurface)
+    } else {
+        baseFocusColors
+    }
+
+    CompositionLocalProvider(
+        LocalHealthColors provides extendedColors,
+        LocalHealthFocusColors provides focusColors,
+    ) {
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
             typography = HealthTypography,
             shapes = HealthShapes,
             content = content,

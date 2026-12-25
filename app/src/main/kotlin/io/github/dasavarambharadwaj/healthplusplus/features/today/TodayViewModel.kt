@@ -7,7 +7,6 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherP
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.AppStateRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
-import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PinnedSlot
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncChangeNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -23,8 +22,9 @@ import java.time.ZoneId
 
 /**
  * State holder for `Today` (`E03-REQ-03`, `E03-REQ-04`, `E03-REQ-05b`, `E03-REQ-06`).
- * Persists pin ordering in `app_state.db` (`pinned_slots`) and consumes routine targets through
- * [TodayTrackRoutineConsumer]. Never computes derived readiness or sleep scores (`INV-3`).
+ * Persists the 4x6 `metric box small` / `metric box large` layout in `app_state.db`
+ * (`pinned_slots`) via [FocusGridCatalog.encodeToPinnedSlots] without needing a DB migration.
+ * Never computes derived readiness or sleep scores (`INV-3`).
  */
 class TodayViewModel(
     private val healthCacheRepository: HealthCacheRepository,
@@ -38,7 +38,7 @@ class TodayViewModel(
 
     private data class PersistRequest(
         val id: Long,
-        val keys: List<String>,
+        val layout: List<FocusBoxPlacement>,
     )
 
     private val loader = TodayDataLoader(
@@ -48,7 +48,8 @@ class TodayViewModel(
         defaultZoneId = zoneId,
     )
 
-    private val pinnedKeys = MutableStateFlow(TodayMetricCatalog.defaultPinnedKeys)
+    private val allCatalogKeys = TodayMetricCatalog.definitions.map { it.key }
+    private val focusLayout = MutableStateFlow(FocusGridCatalog.defaultLayout())
     private val routineTargets = MutableStateFlow<List<TodayTrackRoutineTarget>>(emptyList())
     private val isEditing = MutableStateFlow(false)
     private val refreshTick = MutableStateFlow(0L)
@@ -59,11 +60,11 @@ class TodayViewModel(
     private val persistLock = Any()
     private var latestWriteId = 0L
     private var completedWriteId = 0L
-    private var latestWrittenKeys: List<String>? = null
-    private val staleWriteSnapshots = mutableSetOf<List<String>>()
+    private var latestWrittenLayout: List<FocusBoxPlacement>? = null
+    private val staleWriteSnapshots = mutableSetOf<List<FocusBoxPlacement>>()
 
     private data class BaseUiState(
-        val pinnedKeys: List<String>,
+        val layout: List<FocusBoxPlacement>,
         val routineTargets: List<TodayTrackRoutineTarget>,
         val snapshot: TodaySnapshot?,
         val isLoading: Boolean,
@@ -71,14 +72,14 @@ class TodayViewModel(
     )
 
     private val baseUiState = combine(
-        pinnedKeys,
+        focusLayout,
         routineTargets,
         loadedSnapshot,
         loading,
         errorMessage,
-    ) { keys, routines, snapshot, isLoading, error ->
+    ) { layout, routines, snapshot, isLoading, error ->
         BaseUiState(
-            pinnedKeys = keys,
+            layout = layout,
             routineTargets = routines,
             snapshot = snapshot,
             isLoading = isLoading,
@@ -87,23 +88,32 @@ class TodayViewModel(
     }
 
     val uiState: StateFlow<TodayUiState> = combine(baseUiState, isEditing) { base, editing ->
-        val metricsByKey = base.snapshot?.metrics?.associateBy { it.key }.orEmpty()
-        val pages = base.pinnedKeys.chunked(TodayMetricCatalog.SLOTS_PER_PAGE).map { pageKeys ->
-            pageKeys.mapNotNull { key ->
-                metricsByKey[key] ?: loadingMetricValue(key)
-            }
-        }
+        val rawByKey = base.snapshot?.metrics?.associateBy { it.key }.orEmpty()
+        val metricsByKey = allCatalogKeys.mapNotNull { key ->
+            rawByKey[key] ?: loadingMetricValue(key)
+        }.associateBy { it.key }
+        val pinnedSmallKeys = base.layout
+            .filter { it.kind == FocusBoxKind.SMALL }
+            .map { it.metricKey }
+            .distinct()
+        val pages = base.layout
+            .groupBy { it.page }
+            .toSortedMap()
+            .values
+            .map { pageBoxes -> pageBoxes.mapNotNull { metricsByKey[it.metricKey] } }
         TodayUiState(
             dateLabel = base.snapshot?.dateLabel.orEmpty(),
             pages = pages,
-            pinnedKeys = base.pinnedKeys,
-            allPinnedCount = base.pinnedKeys.size,
+            focusLayout = base.layout,
+            metricsByKey = metricsByKey,
+            pinnedKeys = pinnedSmallKeys,
+            allPinnedCount = base.layout.size,
             isEditing = editing,
             pickerPool = TodayMetricCatalog.definitions,
             trackRows = base.snapshot?.trackRows.orEmpty(),
             isLoading = base.isLoading && base.snapshot == null,
             errorMessage = base.errorMessage,
-            minPinnedCount = TodayMetricCatalog.MIN_PINNED_COUNT,
+            minPinnedCount = 1,
             routineTargets = base.routineTargets,
         )
     }.stateIn(
@@ -115,13 +125,7 @@ class TodayViewModel(
     init {
         viewModelScope.launch {
             for (request in persistChannel) {
-                val slots = request.keys.mapIndexed { index, key ->
-                    PinnedSlot(
-                        slotIndex = index,
-                        metricKey = key,
-                        pageIndex = TodayMetricCatalog.pageIndexForSlot(index),
-                    )
-                }
+                val slots = FocusGridCatalog.encodeToPinnedSlots(request.layout)
                 try {
                     withContext(dispatchers.io) {
                         appStateRepository.replacePinnedSlots(slots, clockEpochMs())
@@ -132,9 +136,9 @@ class TodayViewModel(
                             completedWriteId = request.id
                         }
                         if (request.id == latestWriteId) {
-                            latestWrittenKeys = request.keys
+                            latestWrittenLayout = request.layout
                         } else {
-                            staleWriteSnapshots.add(request.keys)
+                            staleWriteSnapshots.add(request.layout)
                         }
                     }
                 }
@@ -143,31 +147,28 @@ class TodayViewModel(
         viewModelScope.launch {
             appStateRepository.observePinnedSlots().collect { slots ->
                 if (slots.isEmpty()) return@collect
-                val orderedKeys = slots
-                    .sortedWith(compareBy<PinnedSlot> { it.pageIndex }.thenBy { it.slotIndex })
-                    .map { it.metricKey }
-                val normalized = TodayMetricCatalog.normalizedPinnedKeys(orderedKeys)
+                val decoded = FocusGridCatalog.decodeFromPinnedSlots(slots)
                 val shouldApply = synchronized(persistLock) {
                     when {
                         completedWriteId < latestWriteId -> false
-                        normalized == latestWrittenKeys -> {
+                        decoded == latestWrittenLayout -> {
                             staleWriteSnapshots.clear()
-                            latestWrittenKeys = null
+                            latestWrittenLayout = null
                             false
                         }
-                        normalized in staleWriteSnapshots -> {
-                            staleWriteSnapshots.remove(normalized)
+                        decoded in staleWriteSnapshots -> {
+                            staleWriteSnapshots.remove(decoded)
                             false
                         }
                         else -> {
                             staleWriteSnapshots.clear()
-                            latestWrittenKeys = null
+                            latestWrittenLayout = null
                             true
                         }
                     }
                 }
-                if (shouldApply && pinnedKeys.value != normalized) {
-                    pinnedKeys.value = normalized
+                if (shouldApply && focusLayout.value != decoded) {
+                    focusLayout.value = decoded
                 }
             }
         }
@@ -185,13 +186,12 @@ class TodayViewModel(
         }
         viewModelScope.launch {
             combine(
-                pinnedKeys,
                 routineTargets,
                 refreshTick,
                 permissionStateRepository.observeSnapshots(),
-            ) { keys, routines, _, _ -> keys to routines }
-                .collectLatest { (keys, routines) ->
-                    loadSnapshot(keys, routines)
+            ) { routines, _, _ -> routines }
+                .collectLatest { routines ->
+                    loadSnapshot(routines)
                 }
         }
     }
@@ -204,15 +204,52 @@ class TodayViewModel(
         isEditing.value = enabled
     }
 
+    /** Toggles a `metric box small` (1x2) inside the 4x6 grid. */
     fun togglePinned(metricKey: String) {
         if (TodayMetricCatalog.definition(metricKey) == null) return
-        val current = pinnedKeys.value
-        val next = if (metricKey in current) {
-            if (current.size <= TodayMetricCatalog.MIN_PINNED_COUNT) return
-            current.filterNot { it == metricKey }
+        val id = FocusGridCatalog.smallIdFor(metricKey)
+        toggleFocusBox(id = id, kind = FocusBoxKind.SMALL, metricKey = metricKey, preferredPage = 0)
+    }
+
+    /** Toggles any `metric box small` (1x2) or `metric box large` (3x2) with NO count limit. */
+    fun toggleFocusBox(
+        id: String,
+        kind: FocusBoxKind,
+        metricKey: String,
+        preferredPage: Int = 0,
+    ) {
+        val current = focusLayout.value
+        val next = if (current.any { it.id == id }) {
+            if (current.size <= 1) return
+            FocusGridCatalog.removeBox(current, id)
         } else {
-            current + metricKey
+            FocusGridCatalog.addBox(current, id, kind, metricKey, preferredPage = preferredPage)
         }
+        applyLayout(next)
+    }
+
+    fun removeFocusBox(id: String) {
+        val current = focusLayout.value
+        if (current.size <= 1) return
+        applyLayout(FocusGridCatalog.removeBox(current, id))
+    }
+
+    fun moveFocusBox(
+        id: String,
+        targetPage: Int,
+        targetRow: Int,
+        targetCol: Int,
+    ) {
+        applyLayout(FocusGridCatalog.moveBox(focusLayout.value, id, targetPage, targetRow, targetCol))
+    }
+
+    fun replaceFocusLayout(placements: List<FocusBoxPlacement>) {
+        if (placements.isEmpty()) return
+        applyLayout(placements)
+    }
+
+    private fun applyLayout(next: List<FocusBoxPlacement>) {
+        val current = focusLayout.value
         if (next == current) return
         val writeId = synchronized(persistLock) {
             staleWriteSnapshots.add(current)
@@ -220,8 +257,8 @@ class TodayViewModel(
             latestWriteId += 1L
             latestWriteId
         }
-        pinnedKeys.value = next
-        persistChannel.trySend(PersistRequest(id = writeId, keys = next))
+        focusLayout.value = next
+        persistChannel.trySend(PersistRequest(id = writeId, layout = next))
     }
 
     fun refresh() {
@@ -234,15 +271,12 @@ class TodayViewModel(
         }
     }
 
-    private suspend fun loadSnapshot(
-        keys: List<String>,
-        routines: List<TodayTrackRoutineTarget>,
-    ) {
+    private suspend fun loadSnapshot(routines: List<TodayTrackRoutineTarget>) {
         loading.value = true
         try {
             val snapshot = withContext(dispatchers.default) {
                 loader.loadToday(
-                    pinnedKeys = keys,
+                    pinnedKeys = allCatalogKeys,
                     routineTargets = routines.map { it.toRoutineTarget() },
                     nowEpochMs = clockEpochMs(),
                     zoneId = zoneId,

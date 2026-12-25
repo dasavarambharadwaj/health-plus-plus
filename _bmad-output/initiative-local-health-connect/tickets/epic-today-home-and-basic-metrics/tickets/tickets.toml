@@ -50,3 +50,27 @@ after = [1]
 hitl = true
 risk = "medium"
 refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Show all available Health Connect data on Today across all record types and dates"
+description = "Expand Today beyond today's date window and the initial 12-metric pool so users can pin and inspect all 42 synced Health Connect record types (human-readable labels) and see latest available cached readings with date/timestamp plus multi-day browsing when today has no records. Preserves raw-only display (INV-3) and partial-permission resilience (INV-4)."
+verify = "Unit and Compose tests verify that Today exposes all 42 catalog record types in the Focus grid/picker with human-readable titles, falls back to the latest available cached value labeled with its date/timestamp when today has no record, supports browsing available cached dates/records on Today and Today's Track, keeps denied metrics isolated with grant affordances, and derives zero unresearched scores."
+covers = ["E03-REQ-12", "E03-REQ-13"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4"]
+context = [
+  "_bmad-output/design-direction-local-health-connect/DESIGN.md",
+  "_bmad-output/health-connect-data-catalog.md",
+  "_bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md",
+]
+after = [1, 2]
+hitl = false
+risk = "medium"
+references = [
+  "design — _bmad-output/design-direction-local-health-connect/DESIGN.md (Brand & Style, Colors, Components)",
+  "companion — _bmad-output/health-connect-data-catalog.md (section 1–9)",
+  "architecture — _bmad-output/initiative-local-health-connect/arch-spine-local-health-connect/arch-spine-local-health-connect.md (AD-2, AD-3, AD-4)",
+]
+refine = true

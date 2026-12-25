@@ -89,11 +89,18 @@ class MainActivity : ComponentActivity() {
             HealthPlusPlusThemeFromPreference(preference = themePreference) {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 if (uiState.hasCompletedOnboarding) {
+                    val isSyncing by container.deltaSyncEngine.isSyncing.collectAsStateWithLifecycle()
                     HealthNavHost(
                         healthCacheRepository = container.healthCacheRepository,
                         permissionStateRepository = container.permissionStateRepository,
                         appStateRepository = container.appStateRepository,
                         syncChangeNotifier = container.syncChangeNotifier,
+                        isSyncing = isSyncing,
+                        onRequestSync = {
+                            lifecycleScope.launch {
+                                container.syncTrigger.requestSync(SyncReason.MANUAL_REFRESH)
+                            }
+                        },
                         dispatchers = container.dispatchers,
                         onOpenRationale = ::openRationaleActivity,
                         onReopenOnboarding = viewModel::reopenOnboarding,

@@ -1,14 +1,17 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.today
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,10 +20,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -30,15 +39,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,12 +63,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,14 +85,62 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthCategoryPalette
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthFocusColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+// Exact pixel-matched 4x6 grid geometry:
+//   - metric box small: 1x2 (62dp tall, half width)
+//   - metric box large: 3x2 (204dp tall == 62 * 3 + 9 * 2, half width)
+//   - page height:      417dp (62 * 6 + 9 * 5, identical across all pages)
+private val SMALL_TILE_HEIGHT = 62.dp
+private val FOCUS_GRID_GAP = 9.dp
+private val LARGE_TILE_HEIGHT = 204.dp
+private val FOCUS_PAGE_HEIGHT = 417.dp
+
+private fun categoryFor(key: String): FocusTileCategory = when (key) {
+    TodayMetricCatalog.KEY_SLEEP -> FocusTileCategory.PURPLE
+    TodayMetricCatalog.KEY_INTENSITY -> FocusTileCategory.AMBER
+    TodayMetricCatalog.KEY_STEPS,
+    TodayMetricCatalog.KEY_ACTIVE_BURN,
+    TodayMetricCatalog.KEY_TOTAL_BURN,
+    TodayMetricCatalog.KEY_DISTANCE,
+    TodayMetricCatalog.KEY_FLOORS,
+    -> FocusTileCategory.TEAL
+    TodayMetricCatalog.KEY_HEART_RATE,
+    TodayMetricCatalog.KEY_RESTING_HR,
+    TodayMetricCatalog.KEY_HRV,
+    TodayMetricCatalog.KEY_SPO2,
+    TodayMetricCatalog.KEY_SKIN_TEMP,
+    -> FocusTileCategory.NEUTRAL
+    else -> FocusTileCategory.BLUE
+}
+
+private fun HealthFocusColors.paletteFor(category: FocusTileCategory): HealthCategoryPalette? = when (category) {
+    FocusTileCategory.TEAL -> teal
+    FocusTileCategory.AMBER -> amber
+    FocusTileCategory.PURPLE -> purple
+    FocusTileCategory.BLUE -> blue
+    FocusTileCategory.NEUTRAL -> null
+}
 
 /**
- * Calm, text-first `Today` screen locked to `DESIGN.md` (`E03-REQ-03`, `E03-REQ-05b`,
- * `E03-REQ-06`, `E03-REQ-07`, `INV-3`, `INV-4`).
+ * Approved Google Health M3E `Today` screen (`INV-1`–`INV-4`):
+ * - Fixed **4x6 grid** (`417dp` height) on every page — Page 1, Page 2, Page 3+
+ * - Unlimited **`metric box large`** (`3x2`) and **`metric box small`** (`1x2`) placements
+ * - Full-screen **drag-and-drop `Edit focus`** editor across the 4x6 grid and between pages
+ * - **Pull-to-refresh** (drag top-to-bottom) replaces the old `Sync` button
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,21 +150,36 @@ fun TodayScreen(
     onTogglePinned: (String) -> Unit,
     onOpenWorkoutDetail: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onToggleFocusBox: (id: String, kind: FocusBoxKind, metricKey: String, preferredPage: Int) -> Unit = { _, kind, key, _ ->
+        if (kind == FocusBoxKind.SMALL) onTogglePinned(key)
+    },
+    onRemoveFocusBox: (id: String) -> Unit = {},
+    onMoveFocusBox: (id: String, targetPage: Int, targetRow: Int, targetCol: Int) -> Unit = { _, _, _, _ -> },
+    onReplaceFocusLayout: (List<FocusBoxPlacement>) -> Unit = {},
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
+    onOpenExplore: () -> Unit = {},
+    onOpenSources: () -> Unit = {},
     trackFocusToken: Int = 0,
     onTrackFocusHandled: (Int) -> Unit = {},
 ) {
+    val focusColors = LocalHealthFocusColors.current
     val colors = LocalHealthColors.current
     val listState = rememberLazyListState()
     val trackFocusRequester = remember { FocusRequester() }
     var selectedMetricKey by remember { mutableStateOf<String?>(null) }
-    var selectedTrackRowId by remember { mutableStateOf<String?>(null) }
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-    val allMetrics = state.pages.flatten()
-    val selectedMetric = selectedMetricKey?.let { key -> allMetrics.firstOrNull { it.key == key } }
-    val selectedTrackRow = selectedTrackRowId?.let { id -> state.trackRows.firstOrNull { it.id == id } }
+
+    val layout = state.focusLayout
+    val metricsByKey = remember(state.metricsByKey, state.pages) {
+        if (state.metricsByKey.isNotEmpty()) state.metricsByKey else state.pages.flatten().associateBy { it.key }
+    }
+    val totalPages = remember(layout) { FocusGridCatalog.pageCount(layout) }
+    val selectedMetric = selectedMetricKey?.let { metricsByKey[it] }
+    var expandedTrackRowId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(trackFocusToken) {
         if (trackFocusToken > 0) {
@@ -104,95 +187,154 @@ fun TodayScreen(
             try {
                 trackFocusRequester.requestFocus()
             } catch (_: IllegalStateException) {
-                // Track node can be temporarily detached while scrolling; focus is best-effort.
+                // Best-effort focus only.
             }
             onTrackFocusHandled(trackFocusToken)
         }
     }
 
-    Column(
+    if (state.isEditing) {
+        EditFocusScreen(
+            state = state,
+            layout = layout,
+            metricsByKey = metricsByKey,
+            onToggleFocusBox = onToggleFocusBox,
+            onRemoveFocusBox = onRemoveFocusBox,
+            onReplaceFocusLayout = onReplaceFocusLayout,
+            onClose = onToggleEdit,
+            modifier = modifier,
+        )
+        return
+    }
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .testTag("today_screen"),
+            .background(focusColors.background)
+            .testTag("today_pull_refresh"),
     ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .testTag("today_list"),
+                .testTag("today_screen"),
             contentPadding = PaddingValues(
-                start = HealthSpacing.CompactHorizontalMargin,
-                end = HealthSpacing.CompactHorizontalMargin,
-                top = HealthSpacing.Space5,
+                start = 14.dp,
+                end = 14.dp,
+                top = 10.dp,
                 bottom = HealthSpacing.Space5,
             ),
-            verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space5),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "today_top") {
-                Column(verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space5)) {
+                Column(
+                    modifier = Modifier.testTag("today_list_top"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StatusSyncRow(dateLabel = state.dateLabel, focusColors = focusColors)
                     TodayHeader(
-                        state = state,
+                        boxCount = layout.size,
+                        focusColors = focusColors,
                         onToggleEdit = onToggleEdit,
                     )
-                    if (state.isEditing) {
-                        EditMetricsPanel(
-                            state = state,
-                            onTogglePinned = onTogglePinned,
-                        )
-                    }
-                    CarouselSection(
-                        state = state,
+                    FixedFocusPager(
+                        layout = layout,
+                        totalPages = totalPages,
+                        metricsByKey = metricsByKey,
+                        focusColors = focusColors,
                         onMetricClick = { metric -> selectedMetricKey = metric.key },
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(colors.borderSubtle),
+                    ReadOnlyQuickRow(
+                        focusColors = focusColors,
+                        onExplore = onOpenExplore,
+                        onSources = onOpenSources,
                     )
                 }
             }
             item(key = "today_track") {
+                val loggedCount = state.trackRows.count { it.style == TodayTrackRowStyle.RECORDED }
+                val upcomingCount = state.trackRows.count { it.style == TodayTrackRowStyle.PLANNED }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(trackFocusRequester)
                         .focusable()
                         .testTag("today_track"),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "TODAY'S TRACK",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("today_track_header"),
-                    )
-                    if (state.errorMessage != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = state.errorMessage,
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "TODAY'S TRACK",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp,
+                            ),
                             color = colors.inkSecondary,
+                            modifier = Modifier.testTag("today_track_header"),
                         )
+                        if (state.trackRows.isNotEmpty()) {
+                            Text(
+                                text = "$loggedCount logged · $upcomingCount upcoming",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = colors.inkSecondary,
+                                modifier = Modifier.testTag("today_track_tally"),
+                            )
+                        }
                     }
-                    if (state.trackRows.isEmpty()) {
-                        Text(
-                            text = "No records yet today. Synced Health Connect records and local routine targets will appear here.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary,
-                            modifier = Modifier.testTag("today_track_empty"),
-                        )
-                    } else {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            state.trackRows.forEachIndexed { index, row ->
-                                TrackRowView(
-                                    row = row,
-                                    previous = state.trackRows.getOrNull(index - 1),
-                                    next = state.trackRows.getOrNull(index + 1),
-                                    onClick = { selectedTrackRowId = row.id },
+                    Surface(
+                        shape = RoundedCornerShape(HealthRadii.Large),
+                        color = focusColors.surface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (state.errorMessage != null) {
+                                Text(
+                                    text = state.errorMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary,
                                 )
+                            }
+                            if (state.trackRows.isEmpty()) {
+                                Text(
+                                    text = "No records yet today. Synced Health Connect records and local routine targets will appear here.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary,
+                                    modifier = Modifier.testTag("today_track_empty"),
+                                )
+                            } else {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    state.trackRows.forEachIndexed { index, row ->
+                                        TrackRowView(
+                                            row = row,
+                                            previous = state.trackRows.getOrNull(index - 1),
+                                            next = state.trackRows.getOrNull(index + 1),
+                                            isExpanded = expandedTrackRowId == row.id,
+                                            focusColors = focusColors,
+                                            onClick = {
+                                                expandedTrackRowId = if (expandedTrackRowId == row.id) null else row.id
+                                            },
+                                            onOpenWorkoutDetail = { recordId ->
+                                                expandedTrackRowId = null
+                                                onOpenWorkoutDetail(recordId)
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -201,35 +343,78 @@ fun TodayScreen(
         }
     }
 
-    if (selectedMetric != null || selectedTrackRow != null) {
+    if (selectedMetric != null) {
         ModalBottomSheet(
-            onDismissRequest = {
-                selectedMetricKey = null
-                selectedTrackRowId = null
-            },
+            onDismissRequest = { selectedMetricKey = null },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = focusColors.surface,
+            shape = RoundedCornerShape(topStart = HealthRadii.Large, topEnd = HealthRadii.Large),
         ) {
-            if (selectedMetric != null) {
-                MetricDetailSheet(
-                    metric = selectedMetric,
-                )
-            } else if (selectedTrackRow != null) {
-                TrackDetailSheet(
-                    row = selectedTrackRow,
-                    onOpenWorkoutDetail = { recordId ->
-                        selectedTrackRowId = null
-                        onOpenWorkoutDetail(recordId)
-                    },
-                )
-            }
+            MetricDetailSheet(metric = selectedMetric)
+        }
+    }
+}
+
+@Composable
+private fun StatusSyncRow(
+    dateLabel: String,
+    focusColors: HealthFocusColors,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(percent = 50))
+                .background(focusColors.surface)
+                .padding(horizontal = 11.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = "Local HC",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+        if (dateLabel.isNotBlank()) {
+            Text(
+                text = dateLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = LocalHealthColors.current.inkSecondary,
+                modifier = Modifier.testTag("today_date_label"),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(focusColors.editPillBg)
+                .border(2.dp, focusColors.addBadgeBg, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "H+",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                ),
+                color = focusColors.editPillInk,
+            )
         }
     }
 }
 
 @Composable
 private fun TodayHeader(
-    state: TodayUiState,
+    boxCount: Int,
+    focusColors: HealthFocusColors,
     onToggleEdit: () -> Unit,
 ) {
     Row(
@@ -237,397 +422,1128 @@ private fun TodayHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
-            if (state.dateLabel.isNotBlank()) {
-                Text(
-                    text = state.dateLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LocalHealthColors.current.inkSecondary,
-                    modifier = Modifier.testTag("today_date_label"),
-                )
-            }
-            Text(
-                text = "Today",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.testTag("today_title"),
-            )
-        }
-        val editLabel = if (state.isEditing) "Done" else "Edit (${state.allPinnedCount})"
+        Text(
+            text = "Today",
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = 24.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.4).sp,
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("today_title"),
+        )
         Box(
             modifier = Modifier
                 .testTag("today_edit_button")
                 .clip(RoundedCornerShape(percent = 50))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(focusColors.editPillBg)
                 .clickable(role = Role.Button, onClick = onToggleEdit)
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = 14.dp, vertical = 7.dp),
         ) {
             Text(
-                text = editLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
+                text = "Edit ($boxCount)",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = focusColors.editPillInk,
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun EditMetricsPanel(
-    state: TodayUiState,
-    onTogglePinned: (String) -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(HealthRadii.Medium),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("today_edit_panel"),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "Top Metrics (3 per page)",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                state.pickerPool.forEach { definition ->
-                    val selected = definition.key in state.pinnedKeys
-                    val locked = selected && state.pinnedKeys.size <= state.minPinnedCount
-                    Row(
-                        modifier = Modifier
-                            .testTag("today_picker_${definition.key}")
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                            )
-                            .clickable(
-                                enabled = !locked,
-                                role = Role.Checkbox,
-                                onClick = { onTogglePinned(definition.key) },
-                            )
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (selected) {
-                            Text(
-                                text = "✓",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        Text(
-                            text = definition.label,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-                }
-            }
-            if (state.pinnedKeys.size <= state.minPinnedCount) {
-                Text(
-                    text = "Keep at least ${state.minPinnedCount} pinned metrics.",
-                    fontSize = 10.5.sp,
-                    color = LocalHealthColors.current.inkSecondary,
-                    modifier = Modifier.testTag("today_min_pinned_note"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CarouselSection(
-    state: TodayUiState,
+private fun FixedFocusPager(
+    layout: List<FocusBoxPlacement>,
+    totalPages: Int,
+    metricsByKey: Map<String, TodayMetricValue>,
+    focusColors: HealthFocusColors,
     onMetricClick: (TodayMetricValue) -> Unit,
 ) {
-    if (state.pages.isEmpty()) return
-    val colors = LocalHealthColors.current
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { state.pages.size })
-    val pageCount = state.pages.size
+    val pagerState = rememberPagerState(pageCount = { totalPages })
 
-    LaunchedEffect(pageCount) {
-        if (pageCount > 0 && pagerState.currentPage >= pageCount) {
-            pagerState.scrollToPage(pageCount - 1)
+    LaunchedEffect(totalPages) {
+        if (totalPages > 0 && pagerState.currentPage >= totalPages) {
+            pagerState.scrollToPage(totalPages - 1)
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            PagerArrowButton(
-                symbol = "‹",
-                description = "Previous",
-                tag = "today_pager_prev",
-                enabled = pageCount > 1,
-                onClick = {
-                    if (pageCount > 1) {
-                        scope.launch {
-                            pagerState.animateScrollToPage((pagerState.currentPage - 1 + pageCount) % pageCount)
-                        }
-                    }
-                },
-            )
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("today_pager"),
-                pageSpacing = 10.dp,
-            ) { pageIndex ->
-                val page = state.pages.getOrNull(pageIndex).orEmpty()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    repeat(TodayMetricCatalog.SLOTS_PER_PAGE) { slotIndex ->
-                        val metric = page.getOrNull(slotIndex)
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (metric != null) {
-                                MetricSlot(
-                                    metric = metric,
-                                    onClick = { onMetricClick(metric) },
-                                )
-                            }
-                        }
-                    }
-                }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(FOCUS_PAGE_HEIGHT)
+                .testTag("today_pager"),
+            pageSpacing = FOCUS_GRID_GAP,
+        ) { pageIndex ->
+            val pageBoxes = remember(layout, pageIndex) {
+                layout.filter { it.page == pageIndex }
             }
-            PagerArrowButton(
-                symbol = "›",
-                description = "Next",
-                tag = "today_pager_next",
-                enabled = pageCount > 1,
-                onClick = {
-                    if (pageCount > 1) {
-                        scope.launch {
-                            pagerState.animateScrollToPage((pagerState.currentPage + 1) % pageCount)
-                        }
-                    }
-                },
+            FixedFocusGridPage(
+                pageIndex = pageIndex,
+                boxes = pageBoxes,
+                metricsByKey = metricsByKey,
+                focusColors = focusColors,
+                onMetricClick = onMetricClick,
             )
         }
 
+        // Animated M3 Expressive pill dots
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            state.pages.indices.forEach { index ->
+            repeat(totalPages) { index ->
                 val active = pagerState.currentPage == index
+                val dotWidth by animateDpAsState(
+                    targetValue = if (active) 20.dp else 7.dp,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "focus_dot_width",
+                )
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 3.dp)
                         .testTag("today_page_dot_$index")
                         .semantics { contentDescription = "Page ${index + 1}" }
-                        .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
                         .clip(RoundedCornerShape(percent = 50))
-                        .background(if (active) MaterialTheme.colorScheme.primary else colors.borderSubtle)
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             scope.launch { pagerState.scrollToPage(index) }
-                        },
-                )
+                        }
+                        .padding(horizontal = 3.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = dotWidth, height = 7.dp)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(
+                                if (active) {
+                                    MaterialTheme.colorScheme.onBackground
+                                } else {
+                                    LocalHealthColors.current.inkSecondary.copy(alpha = 0.5f)
+                                },
+                            ),
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * Renders one fixed 4x6 grid page (`417dp` exact height) placing every `metric box small` (1x2)
+ * and `metric box large` (3x2) at its exact `(row, col)` coordinate, with empty placeholders
+ * filling every unoccupied cell.
+ */
 @Composable
-private fun PagerArrowButton(
-    symbol: String,
-    description: String,
-    tag: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
+private fun FixedFocusGridPage(
+    pageIndex: Int,
+    boxes: List<FocusBoxPlacement>,
+    metricsByKey: Map<String, TodayMetricValue>,
+    focusColors: HealthFocusColors,
+    onMetricClick: (TodayMetricValue) -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .testTag(tag)
-            .semantics { contentDescription = description }
-            .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = symbol,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = LocalHealthColors.current.inkSecondary.copy(alpha = if (enabled) 1f else 0.25f),
-        )
-    }
-}
-
-@Composable
-private fun MetricSlot(
-    metric: TodayMetricValue,
-    onClick: () -> Unit,
-) {
-    val colors = LocalHealthColors.current
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("today_slot_${metric.key}")
-            .clickable(role = Role.Button, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .height(FOCUS_PAGE_HEIGHT)
+            .testTag("today_grid_page_$pageIndex"),
     ) {
-        Box(
-            modifier = Modifier
-                .height(58.dp)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            when (metric.kind) {
-                TodayMetricKind.GOAL_RING -> GoalRing(metric = metric)
+        val gap = FOCUS_GRID_GAP
+        val colWidth = (maxWidth - gap) / 2f
 
-                TodayMetricKind.PAIR -> Text(
-                    text = metric.displayPrimaryText,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = if (metric.displayPrimaryText.length > 6) 18.sp else 21.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    ),
-                    color = if (metric.isAvailable) MaterialTheme.colorScheme.primary else colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-
-                TodayMetricKind.PURE_NUMBER -> Text(
-                    text = metric.displayPrimaryText,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = if (metric.displayPrimaryText.length > 5) 18.sp else 22.sp,
-                        lineHeight = 25.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    ),
-                    color = if (metric.isAvailable) MaterialTheme.colorScheme.primary else colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
+        // Empty 4x6 placeholders behind placed boxes
+        for (r in 0 until FocusGridCatalog.GRID_ROWS) {
+            for (c in listOf(0, FocusGridCatalog.COL_STEP)) {
+                val occupied = boxes.any { it.occupies(r, c) }
+                if (!occupied) {
+                    val slotIdx = r * 2 + (c / FocusGridCatalog.COL_STEP)
+                    val x = if (c == 0) 0.dp else colWidth + gap
+                    val y = (SMALL_TILE_HEIGHT + gap) * r
+                    Box(
+                        modifier = Modifier
+                            .offset(x = x, y = y)
+                            .size(width = colWidth, height = SMALL_TILE_HEIGHT)
+                            .testTag("today_empty_slot_${pageIndex}_$slotIdx")
+                            .clip(RoundedCornerShape(HealthRadii.Small))
+                            .background(focusColors.surfaceEmpty),
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        when (metric.kind) {
-            TodayMetricKind.GOAL_RING -> {
-                Text(
-                    text = metric.displayPrimaryText,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    ),
-                    color = colors.inkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
+
+        // Placed metric boxes (small 1x2 and large 3x2)
+        for (box in boxes) {
+            val x = if (box.col == 0) 0.dp else colWidth + gap
+            val y = (SMALL_TILE_HEIGHT + gap) * box.row
+            val h = if (box.kind == FocusBoxKind.LARGE) LARGE_TILE_HEIGHT else SMALL_TILE_HEIGHT
+            val metric = metricsByKey[box.metricKey]
+            Box(
+                modifier = Modifier
+                    .offset(x = x, y = y)
+                    .size(width = colWidth, height = h),
+            ) {
+                if (box.kind == FocusBoxKind.LARGE) {
+                    val spec = FocusGridCatalog.largeSpec(box.id)
+                    if (spec != null) {
+                        LargeFocusCard(
+                            spec = spec,
+                            metric = metric,
+                            focusColors = focusColors,
+                            testTag = "today_large_${box.id}",
+                            onClick = { metric?.let(onMetricClick) },
+                        )
+                    }
+                } else if (metric != null) {
+                    SmallFocusTile(
+                        metric = metric,
+                        focusColors = focusColors,
+                        testTag = "today_slot_${metric.key}",
+                        onClick = { onMetricClick(metric) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Exact Google Health **`metric box small`** (`1×2`): `62dp` tall, `18dp` radius, inline
+ * horizontal progress fill for additive goals, pill/circle/starburst icon badge, raw HC value.
+ */
+@Composable
+private fun SmallFocusTile(
+    metric: TodayMetricValue,
+    focusColors: HealthFocusColors,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val category = categoryFor(metric.key)
+    val palette = focusColors.paletteFor(category)
+    val hasFill = palette != null && metric.isAvailable && metric.kind == TodayMetricKind.GOAL_RING
+    val fraction = if (hasFill) (metric.goalFraction ?: 0f).coerceIn(0f, 1f) else if (palette != null && metric.isAvailable) 1f else 0f
+    val trackBg = when {
+        !metric.isAvailable -> focusColors.surface
+        palette != null -> palette.track
+        else -> focusColors.surface
+    }
+    val labelColor = if (palette != null && metric.isAvailable) {
+        focusColors.labelOnFilled
+    } else {
+        LocalHealthColors.current.inkSecondary
+    }
+    val valueColor = if (palette != null && metric.isAvailable) {
+        focusColors.valueOnFilled
+    } else if (metric.isAvailable) {
+        MaterialTheme.colorScheme.onBackground
+    } else {
+        LocalHealthColors.current.inkSecondary
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(SMALL_TILE_HEIGHT)
+            .testTag(testTag)
+            .clip(RoundedCornerShape(HealthRadii.Small))
+            .background(trackBg)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        if (palette != null && metric.isAvailable && fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction)
+                    .background(palette.fill),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            MetricIconBadge(
+                metricKey = metric.key,
+                palette = palette,
+                isAvailable = metric.isAvailable,
+                focusColors = focusColors,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(
                     text = metric.label,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         lineHeight = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                     ),
-                    color = colors.inkSecondary,
+                    color = labelColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
                 )
-            }
-
-            TodayMetricKind.PAIR,
-            TodayMetricKind.PURE_NUMBER,
-            -> {
+                val valueText = when {
+                    !metric.isAvailable -> TodayMetricValue.MISSING_VALUE
+                    metric.kind == TodayMetricKind.PURE_NUMBER && !metric.secondaryText.isNullOrBlank() ->
+                        "${metric.displayPrimaryText} ${metric.secondaryText}"
+                    else -> metric.displayPrimaryText
+                }
                 Text(
-                    text = metric.secondaryText.orEmpty(),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 17.sp,
+                    text = valueText,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = if (valueText.length > 8) 14.5.sp else 17.sp,
+                        lineHeight = 19.sp,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = colors.inkPrimary,
+                    color = valueColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
                 )
-                Text(
-                    text = metric.label,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.5.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
+                val subtitle = when {
+                    !metric.isAvailable -> "No data"
+                    metric.kind == TodayMetricKind.PAIR -> metric.secondaryText?.takeIf { it.isNotBlank() }
+                    else -> null
+                }
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = labelColor.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun GoalRing(metric: TodayMetricValue) {
-    val colors = LocalHealthColors.current
-    val primary = MaterialTheme.colorScheme.primary
-    val track = colors.trackBg
+private fun MetricIconBadge(
+    metricKey: String,
+    palette: HealthCategoryPalette?,
+    isAvailable: Boolean,
+    focusColors: HealthFocusColors,
+) {
+    val isSteps = metricKey == TodayMetricCatalog.KEY_STEPS
+    val isIntensity = metricKey == TodayMetricCatalog.KEY_INTENSITY
+    val bgColor = when {
+        !isAvailable -> focusColors.neutralIconBg
+        palette != null -> palette.iconBg
+        else -> focusColors.neutralIconBg
+    }
+    val fgColor = when {
+        !isAvailable -> LocalHealthColors.current.inkSecondary
+        palette != null -> palette.bright
+        metricKey == TodayMetricCatalog.KEY_HEART_RATE -> focusColors.blueIcon
+        else -> focusColors.greenIcon
+    }
+
     Box(
-        modifier = Modifier.size(56.dp),
+        modifier = Modifier
+            .size(width = if (isSteps) 28.dp else 34.dp, height = if (isSteps) 38.dp else 34.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(if (isIntensity && isAvailable) Color.Transparent else bgColor),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(56.dp)) {
-            val strokeWidth = 5.dp.toPx()
-            val radius = (size.minDimension - strokeWidth) / 2f
-            val center = Offset(size.width / 2f, size.height / 2f)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (isIntensity && isAvailable) {
+                drawBurstShape(color = Color(0xFFFFE299))
+                drawMetricGlyph(metricKey, color = Color(0xFF3E2A00))
+            } else {
+                drawMetricGlyph(metricKey, color = fgColor)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawBurstShape(color: Color) {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val outer = size.minDimension / 2f
+    val inner = outer * 0.78f
+    val spikes = 10
+    val path = Path()
+    for (i in 0 until spikes * 2) {
+        val angle = (i * PI / spikes).toFloat() - (PI / 2f).toFloat()
+        val r = if (i % 2 == 0) outer else inner
+        val x = cx + cos(angle) * r
+        val y = cy + sin(angle) * r
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    drawPath(path, color = color)
+}
+
+private fun DrawScope.drawMetricGlyph(metricKey: String, color: Color) {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val s = size.minDimension
+    val stroke = Stroke(width = s * 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    when (metricKey) {
+        TodayMetricCatalog.KEY_STEPS -> {
+            drawOval(color, topLeft = Offset(cx - s * 0.22f, cy - s * 0.30f), size = Size(s * 0.24f, s * 0.36f))
+            drawOval(color, topLeft = Offset(cx + s * 0.02f, cy - s * 0.04f), size = Size(s * 0.22f, s * 0.32f))
+        }
+        TodayMetricCatalog.KEY_SLEEP -> {
+            drawCircle(color = color, radius = s * 0.26f, center = Offset(cx, cy))
             drawCircle(
-                color = track,
-                radius = radius,
-                center = center,
-                style = Stroke(width = strokeWidth),
+                color = Color(0xFF362056),
+                radius = s * 0.22f,
+                center = Offset(cx + s * 0.11f, cy - s * 0.08f),
             )
-            val fraction = metric.goalFraction ?: 0f
-            if (fraction > 0f) {
-                drawArc(
-                    color = primary,
-                    startAngle = -90f,
-                    sweepAngle = 360f * fraction.coerceIn(0f, 1f),
-                    useCenter = false,
-                    topLeft = Offset(center.x - radius, center.y - radius),
-                    size = Size(radius * 2f, radius * 2f),
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        }
+        TodayMetricCatalog.KEY_INTENSITY -> {
+            val bolt = Path().apply {
+                moveTo(cx + s * 0.04f, cy - s * 0.24f)
+                lineTo(cx - s * 0.12f, cy + s * 0.02f)
+                lineTo(cx + s * 0.02f, cy + s * 0.02f)
+                lineTo(cx - s * 0.05f, cy + s * 0.24f)
+                lineTo(cx + s * 0.13f, cy - s * 0.03f)
+                lineTo(cx - s * 0.01f, cy - s * 0.03f)
+                close()
+            }
+            drawPath(bolt, color = color)
+        }
+        TodayMetricCatalog.KEY_ACTIVE_BURN,
+        TodayMetricCatalog.KEY_TOTAL_BURN,
+        -> {
+            val flame = Path().apply {
+                moveTo(cx, cy - s * 0.26f)
+                quadraticTo(cx + s * 0.26f, cy + s * 0.02f, cx + s * 0.16f, cy + s * 0.22f)
+                quadraticTo(cx, cy + s * 0.30f, cx - s * 0.16f, cy + s * 0.22f)
+                quadraticTo(cx - s * 0.26f, cy + s * 0.02f, cx, cy - s * 0.26f)
+                close()
+            }
+            drawPath(flame, color = color)
+        }
+        TodayMetricCatalog.KEY_HEART_RATE,
+        TodayMetricCatalog.KEY_RESTING_HR,
+        -> {
+            val heart = Path().apply {
+                moveTo(cx, cy + s * 0.22f)
+                cubicTo(cx - s * 0.30f, cy + s * 0.02f, cx - s * 0.24f, cy - s * 0.26f, cx, cy - s * 0.08f)
+                cubicTo(cx + s * 0.24f, cy - s * 0.26f, cx + s * 0.30f, cy + s * 0.02f, cx, cy + s * 0.22f)
+                close()
+            }
+            drawPath(heart, color = color)
+        }
+        TodayMetricCatalog.KEY_HRV -> {
+            val wave = Path().apply {
+                moveTo(cx - s * 0.28f, cy)
+                lineTo(cx - s * 0.12f, cy)
+                lineTo(cx - s * 0.04f, cy - s * 0.22f)
+                lineTo(cx + s * 0.06f, cy + s * 0.22f)
+                lineTo(cx + s * 0.14f, cy)
+                lineTo(cx + s * 0.28f, cy)
+            }
+            drawPath(wave, color = color, style = stroke)
+        }
+        TodayMetricCatalog.KEY_DISTANCE -> {
+            drawCircle(color, radius = s * 0.18f, center = Offset(cx, cy - s * 0.06f), style = stroke)
+            drawCircle(color, radius = s * 0.06f, center = Offset(cx, cy - s * 0.06f))
+            drawLine(color, Offset(cx, cy + s * 0.12f), Offset(cx, cy + s * 0.26f), strokeWidth = s * 0.09f, cap = StrokeCap.Round)
+        }
+        TodayMetricCatalog.KEY_FLOORS -> {
+            val stairs = Path().apply {
+                moveTo(cx - s * 0.24f, cy + s * 0.20f)
+                lineTo(cx - s * 0.08f, cy + s * 0.20f)
+                lineTo(cx - s * 0.08f, cy + s * 0.04f)
+                lineTo(cx + s * 0.08f, cy + s * 0.04f)
+                lineTo(cx + s * 0.08f, cy - s * 0.12f)
+                lineTo(cx + s * 0.24f, cy - s * 0.12f)
+            }
+            drawPath(stairs, color = color, style = stroke)
+        }
+        TodayMetricCatalog.KEY_SPO2 -> {
+            val drop = Path().apply {
+                moveTo(cx, cy - s * 0.26f)
+                quadraticTo(cx + s * 0.26f, cy + s * 0.08f, cx, cy + s * 0.24f)
+                quadraticTo(cx - s * 0.26f, cy + s * 0.08f, cx, cy - s * 0.26f)
+                close()
+            }
+            drawPath(drop, color = color)
+        }
+        else -> {
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(cx - s * 0.09f, cy - s * 0.24f),
+                size = Size(s * 0.18f, s * 0.36f),
+                cornerRadius = CornerRadius(s * 0.09f),
+                style = stroke,
+            )
+            drawCircle(color, radius = s * 0.13f, center = Offset(cx, cy + s * 0.15f))
+        }
+    }
+}
+
+/**
+ * Exact Google Health **`metric box large`** (`3×2`): `204dp` tall (`3 × 62dp + 2 × 9dp`).
+ * Supports `BARS` and `RING` variants using strictly raw cached Health Connect data (`INV-3`).
+ */
+@Composable
+private fun LargeFocusCard(
+    spec: LargeBoxSpec,
+    metric: TodayMetricValue?,
+    focusColors: HealthFocusColors,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = focusColors.paletteFor(spec.category) ?: focusColors.teal
+    val isAvailable = metric != null && metric.isAvailable
+    val fraction = (metric?.goalFraction ?: 0f).coerceAtLeast(0f)
+
+    if (spec.style == LargeBoxStyle.RING) {
+        val percentText = metric?.goalPercentText ?: TodayMetricValue.MISSING_VALUE
+        val targetLabel = metric?.targetValue?.let { "of ${formatTargetCompact(it)}" } ?: spec.footLabel
+        val overflowPct = if (fraction > 1f) "+${((fraction - 1f) * 100f).roundToInt()}%" else null
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(LARGE_TILE_HEIGHT)
+                .testTag(testTag)
+                .clip(RoundedCornerShape(HealthRadii.Large))
+                .clickable(role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(182.dp)) {
+                val strokeWidth = 22.dp.toPx()
+                val radius = (size.minDimension - strokeWidth) / 2f
+                val center = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(
+                    color = palette.track,
+                    radius = radius - strokeWidth * 0.15f,
+                )
+                drawCircle(
+                    color = palette.track,
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = strokeWidth),
+                )
+                val sweep = 360f * fraction.coerceIn(0f, 1f)
+                if (sweep > 0f && isAvailable) {
+                    drawArc(
+                        color = palette.bright,
+                        startAngle = -90f,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radius, center.y - radius),
+                        size = Size(radius * 2f, radius * 2f),
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            if (overflowPct != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = 4.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(palette.bright)
+                        .border(2.dp, focusColors.background, RoundedCornerShape(percent = 50))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = overflowPct,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        color = Color(0xFF231800),
+                    )
+                }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = spec.title,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                )
+                val ringValue = if (spec.metricKey == TodayMetricCatalog.KEY_STEPS && isAvailable) {
+                    metric.displayPrimaryText
+                } else {
+                    percentText
+                }
+                Text(
+                    text = ringValue,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 28.sp,
+                        lineHeight = 31.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                )
+                Text(
+                    text = targetLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = LocalHealthColors.current.inkSecondary,
+                    maxLines = 1,
                 )
             }
         }
-        Text(
-            text = metric.goalPercentText ?: TodayMetricValue.MISSING_VALUE,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-            color = if (metric.goalPercentText != null) primary else colors.inkSecondary,
+        return
+    }
+
+    // Large 3×2 Bar Card
+    Surface(
+        shape = RoundedCornerShape(HealthRadii.Large),
+        color = focusColors.surface,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(LARGE_TILE_HEIGHT)
+            .testTag(testTag)
+            .clip(RoundedCornerShape(HealthRadii.Large))
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 13.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = spec.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                )
+                Text(
+                    text = metric?.displayPrimaryText ?: TodayMetricValue.MISSING_VALUE,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 26.sp,
+                        lineHeight = 29.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    color = if (isAvailable) MaterialTheme.colorScheme.onBackground else LocalHealthColors.current.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp),
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val goalY = size.height * 0.14f
+                        drawLine(
+                            color = palette.bright.copy(alpha = 0.45f),
+                            start = Offset(0f, goalY),
+                            end = Offset(size.width, goalY),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                        val count = 7
+                        val gapPx = 4.dp.toPx()
+                        val barW = (size.width - gapPx * (count - 1)) / count
+                        for (i in 0 until count) {
+                            val isToday = i == count - 1
+                            val barH = if (isToday && isAvailable) {
+                                size.height * fraction.coerceIn(0.12f, 1f)
+                            } else {
+                                4.dp.toPx()
+                            }
+                            val x = i * (barW + gapPx)
+                            val y = size.height - barH
+                            drawRoundRect(
+                                color = if (isToday && isAvailable) palette.bright else palette.bright.copy(alpha = 0.2f),
+                                topLeft = Offset(x, y),
+                                size = Size(barW, barH),
+                                cornerRadius = CornerRadius(barW / 2f),
+                            )
+                        }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf("−6", "−5", "−4", "−3", "−2", "−1", "T").forEachIndexed { idx, label ->
+                        Text(
+                            text = label,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                fontWeight = if (idx == 6) FontWeight.ExtraBold else FontWeight.Medium,
+                            ),
+                            color = if (idx == 6) MaterialTheme.colorScheme.onBackground else LocalHealthColors.current.inkSecondary,
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(focusColors.chipDarkBg)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            ) {
+                val footText = if (isAvailable && metric.goalPercentText != null) {
+                    "${metric.goalPercentText} of goal"
+                } else {
+                    spec.footLabel
+                }
+                Text(
+                    text = footText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = LocalHealthColors.current.inkSecondary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private fun formatTargetCompact(value: Double): String {
+    val rounded = value.roundToInt()
+    return if (rounded >= 1000) "%,d".format(rounded) else rounded.toString()
+}
+
+@Composable
+private fun ReadOnlyQuickRow(
+    focusColors: HealthFocusColors,
+    onExplore: () -> Unit,
+    onSources: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+    ) {
+        QuickPill(
+            label = "Explore",
+            focusColors = focusColors,
+            onClick = onExplore,
+            testTag = "today_quick_explore",
+            modifier = Modifier.weight(1f),
+        )
+        QuickPill(
+            label = "Sources",
+            focusColors = focusColors,
+            onClick = onSources,
+            testTag = "today_quick_sources",
+            modifier = Modifier.weight(1f),
         )
     }
+}
+
+@Composable
+private fun QuickPill(
+    label: String,
+    focusColors: HealthFocusColors,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .testTag(testTag)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(focusColors.editPillBg)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 11.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = focusColors.editPillInk,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Proven, silky-smooth `Edit focus` screen powered by `sh.calvin.reorderable:reorderable:3.1.0`
+ * inside a single continuous 6-row `LazyHorizontalGrid`:
+ * - Swipe left/right smoothly across all columns & pages (no page buttons needed).
+ * - **Long-press & drag** ANY **`metric box small`** (`1x2`, span 1) or **`metric box large`**
+ *   (`3x2`, span 3) — live sibling animations + native built-in horizontal edge auto-scroll!
+ * - Zero cap on `metric box large` count; overflows cleanly to Page 2, Page 3, Page 4+.
+ */
+@Composable
+private fun EditFocusScreen(
+    state: TodayUiState,
+    layout: List<FocusBoxPlacement>,
+    metricsByKey: Map<String, TodayMetricValue>,
+    onToggleFocusBox: (id: String, kind: FocusBoxKind, metricKey: String, preferredPage: Int) -> Unit,
+    onRemoveFocusBox: (id: String) -> Unit,
+    onReplaceFocusLayout: (List<FocusBoxPlacement>) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusColors = LocalHealthFocusColors.current
+    val colors = LocalHealthColors.current
+    val haptics = LocalHapticFeedback.current
+
+    // Keep live drag order locally for 120fps reorder animations, then persist packed 4x6 layout on drop.
+    var editItems by remember(layout) {
+        mutableStateOf(FocusGridCatalog.toOrderedSequence(layout))
+    }
+    val lazyGridState = rememberLazyGridState()
+    val snapFlingBehavior = rememberSnapFlingBehavior(lazyGridState = lazyGridState)
+    val reorderableState = rememberReorderableLazyGridState(lazyGridState) { from, to ->
+        val fromIdx = editItems.indexOfFirst { it.id == from.key }
+        val toIdx = editItems.indexOfFirst { it.id == to.key }
+        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+            editItems = editItems.toMutableList().apply {
+                add(toIdx, removeAt(fromIdx))
+            }
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+    val placedIds = remember(editItems) { editItems.map { it.id }.toSet() }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(focusColors.background)
+            .testTag("today_edit_panel"),
+    ) {
+        // Top bar: <- Edit focus | Save
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "←", fontSize = 20.sp, color = MaterialTheme.colorScheme.onBackground)
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Edit focus",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .testTag("today_edit_button")
+                    .clip(RoundedCornerShape(percent = 50))
+                    .clickable(role = Role.Button) {
+                        onReplaceFocusLayout(FocusGridCatalog.packOrderedSequence(editItems))
+                        onClose()
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "Save",
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    color = focusColors.editPillInk,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Hold & drag any box anywhere — auto-scrolls across pages",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                color = colors.inkSecondary,
+            )
+
+            // Single continuous 6-row LazyHorizontalGrid powered by sh.calvin.reorderable:3.1.0
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(FOCUS_PAGE_HEIGHT + 8.dp)
+                    .clip(RoundedCornerShape(HealthRadii.Large))
+                    .background(focusColors.surfaceEmpty.copy(alpha = 0.55f))
+                    .border(1.dp, focusColors.surfaceHigh, RoundedCornerShape(HealthRadii.Large))
+                    .padding(4.dp)
+                    .testTag("edit_grid_page_0"),
+            ) {
+                val colWidth = (maxWidth - FOCUS_GRID_GAP) / 2f
+                LazyHorizontalGrid(
+                    rows = GridCells.Fixed(FocusGridCatalog.GRID_ROWS),
+                    state = lazyGridState,
+                    flingBehavior = snapFlingBehavior,
+                    horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+                    verticalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("edit_grid_pager"),
+                ) {
+                    items(
+                        items = editItems,
+                        key = { it.id },
+                        span = { box -> GridItemSpan(box.rowSpan) },
+                    ) { box ->
+                        ReorderableItem(reorderableState, key = box.id) { isDragging ->
+                            val isLarge = box.kind == FocusBoxKind.LARGE
+                            val radius = if (isLarge) HealthRadii.Large else HealthRadii.Small
+                            val metric = metricsByKey[box.metricKey]
+
+                            Box(
+                                modifier = Modifier
+                                    .width(colWidth)
+                                    .fillMaxHeight()
+                                    .zIndex(if (isDragging) 10f else 1f)
+                                    .graphicsLayer {
+                                        val s = if (isDragging) 1.04f else 1f
+                                        scaleX = s
+                                        scaleY = s
+                                        shadowElevation = if (isDragging) 20f else 0f
+                                    }
+                                    .then(
+                                        if (isDragging) {
+                                            Modifier.border(2.dp, focusColors.editPillInk, RoundedCornerShape(radius))
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .longPressDraggableHandle(
+                                        onDragStarted = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        },
+                                        onDragStopped = {
+                                            onReplaceFocusLayout(FocusGridCatalog.packOrderedSequence(editItems))
+                                        },
+                                    ),
+                            ) {
+                                if (isLarge) {
+                                    val spec = FocusGridCatalog.largeSpec(box.id)
+                                    if (spec != null) {
+                                        LargeFocusCard(
+                                            spec = spec,
+                                            metric = metric,
+                                            focusColors = focusColors,
+                                            testTag = "edit_box_${box.id}",
+                                            onClick = {},
+                                        )
+                                    }
+                                } else if (metric != null) {
+                                    SmallFocusTile(
+                                        metric = metric,
+                                        focusColors = focusColors,
+                                        testTag = "edit_box_${box.id}",
+                                        onClick = {},
+                                    )
+                                }
+
+                                if (editItems.size > 1 && !isDragging) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 3.dp, y = (-3).dp)
+                                            .size(22.dp)
+                                            .testTag("edit_remove_${box.id}")
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF40464E))
+                                            .border(1.5.dp, focusColors.background, CircleShape)
+                                            .clickable(role = Role.Button) {
+                                                onRemoveFocusBox(box.id)
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "×",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Add tiles",
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "Metric boxes large (3×2) — unlimited",
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            FocusGridCatalog.largeBoxes.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+                ) {
+                    pair.forEach { spec ->
+                        val added = spec.id in placedIds
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("today_large_picker_${spec.id}"),
+                        ) {
+                            Box(modifier = Modifier.alpha(if (added) 0.42f else 1f)) {
+                                LargeFocusCard(
+                                    spec = spec,
+                                    metric = metricsByKey[spec.metricKey],
+                                    focusColors = focusColors,
+                                    testTag = "today_large_preview_${spec.id}",
+                                    onClick = {
+                                        onToggleFocusBox(
+                                            spec.id,
+                                            FocusBoxKind.LARGE,
+                                            spec.metricKey,
+                                            lazyGridState.firstVisibleItemIndex / 2,
+                                        )
+                                    },
+                                )
+                            }
+                            PickerPlusBadge(
+                                added = added,
+                                focusColors = focusColors,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 2.dp, y = (-4).dp),
+                            )
+                        }
+                    }
+                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Metric boxes small (1×2) — 6 rows per 4×6 page",
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            if (editItems.size <= 1) {
+                Text(
+                    text = "Keep at least 1 metric box pinned.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.testTag("today_min_pinned_note"),
+                )
+            }
+            state.pickerPool.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+                ) {
+                    pair.forEach { definition ->
+                        val id = FocusGridCatalog.smallIdFor(definition.key)
+                        val selected = id in placedIds
+                        val preview = metricsByKey[definition.key] ?: TodayMetricValue(
+                            definition = definition,
+                            dataState = TodayMetricDataState.MISSING_DATA,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("today_picker_${definition.key}"),
+                        ) {
+                            Box(modifier = Modifier.alpha(if (selected) 0.42f else 1f)) {
+                                SmallFocusTile(
+                                    metric = preview,
+                                    focusColors = focusColors,
+                                    testTag = "today_picker_preview_${definition.key}",
+                                    onClick = {
+                                        onToggleFocusBox(
+                                            id,
+                                            FocusBoxKind.SMALL,
+                                            definition.key,
+                                            lazyGridState.firstVisibleItemIndex / 2,
+                                        )
+                                    },
+                                )
+                            }
+                            PickerPlusBadge(
+                                added = selected,
+                                focusColors = focusColors,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 2.dp, y = (-5).dp),
+                            )
+                        }
+                    }
+                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerPlusBadge(
+    added: Boolean,
+    focusColors: HealthFocusColors,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(if (added) Color(0xFF40464E) else focusColors.addBadgeBg)
+            .border(2.dp, focusColors.background, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (added) "✓" else "+",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = if (added) 12.sp else 16.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = Color.White,
+        )
+    }
+}
+
+private fun trackNodeColor(row: TodayTrackRow, focusColors: HealthFocusColors): Color = when (row.kind) {
+    TodayTrackKind.SLEEP -> focusColors.purple.bright
+    TodayTrackKind.WORKOUT -> focusColors.teal.bright
+    TodayTrackKind.SUMMARY -> focusColors.blue.bright
+    TodayTrackKind.PLANNED_WORKOUT -> focusColors.blue.bright
+    TodayTrackKind.ROUTINE_TARGET -> focusColors.amber.bright
 }
 
 @Composable
@@ -635,16 +1551,18 @@ private fun TrackRowView(
     row: TodayTrackRow,
     previous: TodayTrackRow?,
     next: TodayTrackRow?,
+    isExpanded: Boolean,
+    focusColors: HealthFocusColors,
     onClick: () -> Unit,
+    onOpenWorkoutDetail: (String) -> Unit,
 ) {
     val colors = LocalHealthColors.current
-    val primary = MaterialTheme.colorScheme.primary
-    val primarySoft = colors.primarySoft
-    val borderSubtle = colors.borderSubtle
+    val surfaceColor = focusColors.surface
+    val nodeColor = trackNodeColor(row, focusColors)
+    val railColor = colors.borderSubtle
     val inkSecondary = colors.inkSecondary
-    val surfaceBase = colors.surfaceBase
     val planned = row.style == TodayTrackRowStyle.PLANNED
-    val rowAlpha = if (planned) 0.48f else 1f
+    val rowAlpha = if (planned && !isExpanded) 0.56f else 1f
     val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
     val nodeDashEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 3f), 0f)
 
@@ -652,23 +1570,23 @@ private fun TrackRowView(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .animateContentSize()
             .testTag("today_track_row_${row.style.name.lowercase()}_${row.id}")
-            .alpha(rowAlpha)
             .clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
             modifier = Modifier
-                .width(24.dp)
+                .width(20.dp)
                 .fillMaxHeight()
                 .drawBehind {
                     val cx = size.width / 2f
-                    val nodeY = 14.dp.toPx()
+                    val nodeY = 10.dp.toPx()
                     val stroke = 2.dp.toPx()
                     if (previous != null) {
                         val topSolid = !planned && previous.style == TodayTrackRowStyle.RECORDED
                         drawLine(
-                            color = if (topSolid) primarySoft else borderSubtle,
+                            color = if (topSolid) railColor else inkSecondary.copy(alpha = 0.45f),
                             start = Offset(cx, 0f),
                             end = Offset(cx, nodeY),
                             strokeWidth = stroke,
@@ -678,7 +1596,7 @@ private fun TrackRowView(
                     if (next != null) {
                         val bottomSolid = !planned && next.style == TodayTrackRowStyle.RECORDED
                         drawLine(
-                            color = if (bottomSolid) primarySoft else borderSubtle,
+                            color = if (bottomSolid) railColor else inkSecondary.copy(alpha = 0.45f),
                             start = Offset(cx, nodeY),
                             end = Offset(cx, size.height),
                             strokeWidth = stroke,
@@ -687,25 +1605,25 @@ private fun TrackRowView(
                     }
                     if (planned) {
                         drawCircle(
-                            color = surfaceBase,
-                            radius = 5.dp.toPx(),
+                            color = surfaceColor,
+                            radius = 5.5.dp.toPx(),
                             center = Offset(cx, nodeY),
                         )
                         drawCircle(
                             color = inkSecondary,
                             radius = 5.dp.toPx(),
                             center = Offset(cx, nodeY),
-                            style = Stroke(width = 1.5.dp.toPx(), pathEffect = nodeDashEffect),
+                            style = Stroke(width = 1.6.dp.toPx(), pathEffect = nodeDashEffect),
                         )
                     } else {
                         drawCircle(
-                            color = surfaceBase,
+                            color = surfaceColor,
                             radius = 6.dp.toPx(),
                             center = Offset(cx, nodeY),
                         )
                         drawCircle(
-                            color = primary,
-                            radius = 4.dp.toPx(),
+                            color = nodeColor,
+                            radius = 4.5.dp.toPx(),
                             center = Offset(cx, nodeY),
                         )
                     }
@@ -714,26 +1632,72 @@ private fun TrackRowView(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 4.dp, bottom = 16.dp),
+                .alpha(rowAlpha)
+                .padding(start = 6.dp, bottom = if (next != null) 12.dp else 2.dp),
         ) {
             Text(
                 text = "${row.timeLabel} · ${row.title}",
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = if (planned) 12.5.sp else 13.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = if (planned) FontWeight.SemiBold else FontWeight.Bold,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
                 ),
-                color = colors.inkPrimary,
+                color = MaterialTheme.colorScheme.onBackground,
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = row.detailLine,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = if (planned) 11.sp else 11.5.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 14.5.sp,
                 ),
                 color = colors.inkSecondary,
             )
+            if (isExpanded) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("today_detail_sheet")
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(focusColors.chipDarkBg)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (row.isLocalRoutine) {
+                        Text(
+                            text = "Local routine target · Stored on device",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = focusColors.amber.bright,
+                            modifier = Modifier.testTag("today_detail_local_routine"),
+                        )
+                    }
+                    row.detailLines.forEach { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.5.sp,
+                            ),
+                            color = colors.inkSecondary,
+                        )
+                    }
+                    if (row.canOpenWorkoutDetail && row.recordId != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Button(
+                            onClick = { onOpenWorkoutDetail(row.recordId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("today_open_workout_detail"),
+                        ) {
+                            Text("Open Workout Detail")
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -769,7 +1733,7 @@ private fun MetricDetailSheet(metric: TodayMetricValue) {
                     Text(
                         text = secondary,
                         style = MaterialTheme.typography.titleMedium,
-                        color = colors.inkPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -782,7 +1746,7 @@ private fun MetricDetailSheet(metric: TodayMetricValue) {
                 Text(
                     text = line,
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         } else {
@@ -823,7 +1787,7 @@ private fun TrackDetailSheet(
         Text(
             text = row.detailLine,
             style = MaterialTheme.typography.bodyMedium,
-            color = colors.inkPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         if (row.isLocalRoutine) {
             Text(
@@ -837,7 +1801,7 @@ private fun TrackDetailSheet(
             Text(
                 text = line,
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.inkPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
         if (row.canOpenWorkoutDetail && row.recordId != null) {
