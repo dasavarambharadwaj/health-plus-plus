@@ -200,15 +200,8 @@ fun HealthNavHost(
             appStateRepository.saveSourceFilterPreference(pref, clockEpochMs())
         }
     }
-    val sharedSourceFilterBar: (@Composable () -> Unit)? = if (availableSources.isNotEmpty()) {
-        {
-            SourceFilterBar(
-                availableSources = availableSources,
-                selected = sourceFilter,
-                onSelect = onSelectSourceFilter,
-            )
-        }
-    } else null
+    // Source selection lives ONLY on the You page (single source of truth).
+    val sharedSourceFilterBar: (@Composable () -> Unit)? = null
 
     val permSnapshots by remember(permissionStateRepository) {
         permissionStateRepository.observeSnapshots()

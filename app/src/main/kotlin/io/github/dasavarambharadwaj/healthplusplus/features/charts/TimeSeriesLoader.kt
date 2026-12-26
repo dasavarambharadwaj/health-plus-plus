@@ -2,6 +2,7 @@ package io.github.dasavarambharadwaj.healthplusplus.features.charts
 
 import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
 import io.github.dasavarambharadwaj.healthplusplus.features.common.applySourceFilter
+import io.github.dasavarambharadwaj.healthplusplus.features.common.matchesSourceKey
 import io.github.dasavarambharadwaj.healthplusplus.features.common.preferPrimaryRows
 import io.github.dasavarambharadwaj.healthplusplus.features.common.resolveHrMinutes
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
@@ -861,8 +862,8 @@ class TimeSeriesLoader(
         for (d in dates) {
             val dayRows = grouped[d].orEmpty()
             // 0. When a primary source is chosen in COMBINED_PRIORITY mode, honor it first on conflicts!
-            if (activeFilter.isPriorityActive && dayRows.any { it.dataOriginPackage == activeFilter.primaryPackage }) {
-                val primaryRows = dayRows.filter { it.dataOriginPackage == activeFilter.primaryPackage }
+            if (activeFilter.isPriorityActive && dayRows.any { matchesSourceKey(it.dataOriginPackage, activeFilter.primaryPackage) }) {
+                val primaryRows = dayRows.filter { matchesSourceKey(it.dataOriginPackage, activeFilter.primaryPackage) }
                 val vals = primaryRows.mapNotNull { extractValue(kind, it) }
                 val v = if (kind.isAdditive) vals.sum() else vals.takeIf { it.isNotEmpty() }?.average()
                 if (v != null && v.isFinite()) {

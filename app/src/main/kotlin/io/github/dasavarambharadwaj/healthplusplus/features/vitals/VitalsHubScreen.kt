@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.BackArrowButton
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
@@ -75,9 +76,7 @@ fun VitalsHubScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = onBack, modifier = Modifier.testTag("vitals_hub_back")) {
-                        Text("←", fontSize = 20.sp, color = ct.textPrimary)
-                    }
+                    BackArrowButton(onClick = onBack, modifier = Modifier.testTag("vitals_hub_back"))
                     Text(
                         text = "Vitals",
                         fontSize = 22.sp,

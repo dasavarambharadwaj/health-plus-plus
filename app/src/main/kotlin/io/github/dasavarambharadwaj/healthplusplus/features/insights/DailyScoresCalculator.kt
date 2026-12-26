@@ -16,6 +16,7 @@ data class DailyScoresSnapshot(
     val sleepScore: DailyScoreItem,
     val readinessScore: DailyScoreItem,
     val cardioLoad: DailyScoreItem,
+    val biologicalAge: DailyScoreItem,
 )
 
 /**
@@ -27,10 +28,39 @@ object DailyScoresCalculator {
         val sleep = computeSleepScore(snapshot)
         val readiness = computeReadinessScore(snapshot, sleep.numericScore)
         val cardio = computeCardioLoad(snapshot)
+        val bioAge = computeBiologicalAge(snapshot)
         return DailyScoresSnapshot(
             sleepScore = sleep,
             readinessScore = readiness,
             cardioLoad = cardio,
+            biologicalAge = bioAge,
+        )
+    }
+
+    private fun computeBiologicalAge(snapshot: Epic2InsightSnapshot?): DailyScoreItem {
+        val hunt = snapshot?.huntFitnessAge?.payload
+        if (hunt != null) {
+            val deltaText = when {
+                hunt.ageDeltaYears < 0 -> "${hunt.ageDeltaYears} yrs vs age ${hunt.chronologicalAgeYears}"
+                hunt.ageDeltaYears > 0 -> "+${hunt.ageDeltaYears} yrs vs age ${hunt.chronologicalAgeYears}"
+                else -> "Matches age ${hunt.chronologicalAgeYears}"
+            }
+            return DailyScoreItem(
+                title = "Biological age",
+                scoreText = "${hunt.fitnessAgeYears}",
+                numericScore = hunt.fitnessAgeYears,
+                scaleLabel = "yrs",
+                statusLabel = deltaText,
+                breakdown = "HUNT Fitness Age formula (Nes et al., 2011): estimates VO₂peak (~${String.format(java.util.Locale.US, "%.1f", hunt.estimatedVo2Peak)} mL/kg/min) from age, sex, waist, resting HR, and activity index, then maps it to equivalent cohort age. Rough estimate (±5–6 mL/kg/min margin).",
+            )
+        }
+        return DailyScoreItem(
+            title = "Biological age",
+            scoreText = "—",
+            numericScore = null,
+            scaleLabel = "yrs",
+            statusLabel = "Enable in You",
+            breakdown = "Opt-in HUNT Fitness Age estimate (Nes et al., 2011). Turn on 'Rough estimates' and enter age, sex, waist, and activity index in You to calculate.",
         )
     }
 

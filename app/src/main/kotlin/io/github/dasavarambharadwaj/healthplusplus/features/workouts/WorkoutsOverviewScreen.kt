@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.BackArrowButton
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.ExerciseDayPillsRow
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.ExercisePeriodData
@@ -137,9 +138,7 @@ fun WorkoutsOverviewScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onBack, modifier = Modifier.testTag("workouts_back")) {
-                            Text("←", fontSize = 20.sp, color = ct.textPrimary)
-                        }
+                        BackArrowButton(onClick = onBack, modifier = Modifier.testTag("workouts_back"))
                         Text("Exercise", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
                     }
                     LearnMoreLink(onClick = { activeEvidence = whoDisclosure })

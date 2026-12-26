@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.BackArrowButton
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.HeartRatePeriodData
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.HrRangeBar
@@ -121,9 +122,7 @@ fun HeartRateDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = onBack, modifier = Modifier.testTag("heart_rate_back")) {
-                        Text("←", fontSize = 20.sp, color = ct.textPrimary)
-                    }
+                    BackArrowButton(onClick = onBack, modifier = Modifier.testTag("heart_rate_back"))
                     Text(
                         text = "Heart rate",
                         fontSize = 20.sp,

@@ -161,28 +161,6 @@ fun ExploreScreen(
                             .fillMaxWidth()
                             .testTag("explore_search_input"),
                     )
-                    if (availableSources.isNotEmpty()) {
-                        SourceFilterBar(
-                            availableSources = availableSources,
-                            selected = sourceFilter,
-                            onSelect = onSelectSourceFilter,
-                        )
-                    }
-                }
-            }
-
-            if (trimmedQuery.isEmpty() && insightSnapshot != null && state.hasPermissionSnapshot && state.grantedMetricCount > 0) {
-                item(key = "explore_lens_stack_item") {
-                    ExploreLensStackHeader(
-                        snapshot = insightSnapshot,
-                        onOpenSleepRecovery = onOpenSleepRecovery,
-                        onOpenWorkouts = onOpenWorkouts,
-                        onOpenBodyClinical = onOpenBodyClinical,
-                        onOpenVitals = onOpenVitals,
-                        onOpenHeartRate = onOpenHeartRate,
-                        onOpenSleep = onOpenSleep,
-                        onOpenSeries = onOpenSeries,
-                    )
                 }
             }
 

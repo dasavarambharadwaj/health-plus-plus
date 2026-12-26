@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.BackArrowButton
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.BloodPressurePoint
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.CgmTargetBandChart
@@ -131,9 +132,7 @@ fun BodyClinicalScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = onBack, modifier = Modifier.testTag("body_clinical_back")) {
-                        Text("←", fontSize = 20.sp, color = ct.textPrimary)
-                    }
+                    BackArrowButton(onClick = onBack, modifier = Modifier.testTag("body_clinical_back"))
                     Text("Body & clinical", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
                 }
             }

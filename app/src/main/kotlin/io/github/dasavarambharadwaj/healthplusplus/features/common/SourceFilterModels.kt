@@ -65,15 +65,37 @@ suspend fun AppStateRepository.saveSourceFilterPreference(
 }
 
 /**
+ * Groups multiple internal Health Connect phone-sensor package IDs under a single canonical key
+ * so `"Phone sensors"` never appears twice in the source picker.
+ */
+fun canonicalSourceKey(packageName: String): String {
+    val pkg = packageName.trim()
+    return if (pkg.startsWith("com.android.healthconnect")) {
+        "group:phone_sensors"
+    } else {
+        pkg
+    }
+}
+
+/**
+ * Returns true if [rowPackage] belongs to the selected [selectedKey] (supporting both exact
+ * package names and grouped keys like `"group:phone_sensors"`).
+ */
+fun matchesSourceKey(rowPackage: String, selectedKey: String?): Boolean {
+    if (selectedKey.isNullOrBlank()) return false
+    return canonicalSourceKey(rowPackage) == canonicalSourceKey(selectedKey)
+}
+
+/**
  * Applies [preference] to raw Health Connect [CachedRecordRow]s:
- * - In [SourceFilterMode.SINGLE_SOURCE], keeps ONLY rows from [SourceFilterPreference.primaryPackage].
+ * - In [SourceFilterMode.SINGLE_SOURCE], keeps ONLY rows matching [SourceFilterPreference.primaryPackage].
  * - In [SourceFilterMode.COMBINED_PRIORITY], keeps all rows (callers should prefer primary when
  *   resolving same-day conflicts via [preferPrimaryRows] or [resolveAdditiveTotal]).
  */
 fun List<CachedRecordRow>.applySourceFilter(preference: SourceFilterPreference): List<CachedRecordRow> {
     if (!preference.isSingleSourceActive) return this
     val target = preference.primaryPackage
-    return filter { it.dataOriginPackage == target }
+    return filter { matchesSourceKey(it.dataOriginPackage, target) }
 }
 
 /**
@@ -86,7 +108,7 @@ fun List<CachedRecordRow>.preferPrimaryRows(preference: SourceFilterPreference):
     val filtered = applySourceFilter(preference)
     if (preference.isSingleSourceActive || !preference.isPriorityActive) return filtered
     val target = preference.primaryPackage
-    val primaryRows = filtered.filter { it.dataOriginPackage == target }
+    val primaryRows = filtered.filter { matchesSourceKey(it.dataOriginPackage, target) }
     return if (primaryRows.isNotEmpty()) primaryRows else filtered
 }
 
@@ -109,14 +131,16 @@ fun List<CachedRecordRow>.resolveAdditiveTotal(
 ): Double {
     val filtered = applySourceFilter(preference)
     if (filtered.isEmpty()) return 0.0
-    val bySource = filtered.groupBy { it.dataOriginPackage }
-        .mapValues { (_, list) -> list.sumOf(valueOf) }
     val primary = preference.primaryPackage
     if (!primary.isNullOrBlank()) {
-        val primarySum = bySource[primary]
-        if (primarySum != null && primarySum > 0.0) return primarySum
+        val primarySum = filtered
+            .filter { matchesSourceKey(it.dataOriginPackage, primary) }
+            .sumOf(valueOf)
+        if (primarySum > 0.0 || preference.isSingleSourceActive) return primarySum
     }
-    return bySource.values.maxOrNull() ?: 0.0
+    return filtered.groupBy { canonicalSourceKey(it.dataOriginPackage) }
+        .values
+        .maxOfOrNull { list -> list.sumOf(valueOf) } ?: 0.0
 }
 
 /**
@@ -127,7 +151,7 @@ fun List<CachedHeartRateMinute>.applyHrSourceFilter(
 ): List<CachedHeartRateMinute> {
     if (!preference.isSingleSourceActive) return this
     val target = preference.primaryPackage
-    return filter { it.dataOriginPackage == target }
+    return filter { matchesSourceKey(it.dataOriginPackage, target) }
 }
 
 /**
@@ -144,7 +168,7 @@ fun List<CachedHeartRateMinute>.resolveHrMinutes(
         .entries
         .sortedBy { it.key }
         .mapNotNull { (_, candidates) ->
-            candidates.firstOrNull { !primary.isNullOrBlank() && it.dataOriginPackage == primary }
+            candidates.firstOrNull { !primary.isNullOrBlank() && matchesSourceKey(it.dataOriginPackage, primary) }
                 ?: candidates.maxByOrNull { it.sampleCount }
         }
 }

@@ -1,6 +1,9 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.today
 
 import io.github.dasavarambharadwaj.healthplusplus.features.common.FriendlyLabels
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.common.applySourceFilter
+import io.github.dasavarambharadwaj.healthplusplus.features.common.preferPrimaryRows
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreRecordFormatter
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.DistancePayload
@@ -54,6 +57,7 @@ class TodayDataLoader(
         nowEpochMs: Long = clockEpochMs(),
         zoneId: ZoneId = defaultZoneId,
         selectedDate: LocalDate? = null,
+        sourceFilter: SourceFilterPreference = SourceFilterPreference(),
     ): TodaySnapshot {
         val todayDate = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
         val effectiveDate = selectedDate ?: todayDate
@@ -67,6 +71,7 @@ class TodayDataLoader(
             zoneId = zoneId,
             routineTargets = routineTargets.filter { it.enabled },
             isViewingToday = effectiveDate == todayDate,
+            sourceFilter = sourceFilter,
         )
         ctx.ensurePermissions()
         ctx.ensureLatestPerType()
@@ -157,6 +162,7 @@ class TodayDataLoader(
         val zoneId: ZoneId,
         val routineTargets: List<RoutineTarget>,
         val isViewingToday: Boolean,
+        val sourceFilter: SourceFilterPreference,
     ) {
         val localDate = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
         val localDateIso: String = localDate.toString()
@@ -178,7 +184,9 @@ class TodayDataLoader(
             if (latestLoaded) return
             latestLoaded = true
             latestByTypeCode = runCatching {
-                healthCacheRepository.getLatestRecordPerType().associateBy { it.typeCode }
+                healthCacheRepository.getLatestRecordPerType()
+                    .applySourceFilter(sourceFilter)
+                    .associateBy { it.typeCode }
             }.getOrDefault(emptyMap())
         }
 
@@ -194,6 +202,7 @@ class TodayDataLoader(
             rangeRecords[type]?.let { return it }
             val loaded = runCatching {
                 healthCacheRepository.getRecordsInRange(type, dayStart, queryEnd)
+                    .preferPrimaryRows(sourceFilter)
             }.onFailure { failedTypes += type }.getOrDefault(emptyList())
             rangeRecords[type] = loaded
             return loaded
@@ -203,12 +212,18 @@ class TodayDataLoader(
             overlapRecords[type]?.let { return it }
             val loaded = runCatching {
                 healthCacheRepository.getOverlappingRecords(type, dayStart, queryEnd)
+                    .preferPrimaryRows(sourceFilter)
             }.onFailure { failedTypes += type }.getOrDefault(emptyList())
             overlapRecords[type] = loaded
             return loaded
         }
 
         private suspend fun aggregate(metric: AggregateMetricKey): AggregateObservation? {
+            if (sourceFilter.isSingleSourceActive || sourceFilter.isPriorityActive) {
+                // Combined aggregate buckets do not preserve per-source provenance; compute
+                // directly from filtered/prioritized raw records so You source selection updates live.
+                return null
+            }
             val cacheKey = metric.storageKey
             if (aggregateCache.containsKey(cacheKey)) return aggregateCache[cacheKey]
             val observation = runCatching {

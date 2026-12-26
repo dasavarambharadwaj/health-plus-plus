@@ -3,6 +3,7 @@ package io.github.dasavarambharadwaj.healthplusplus.features.insights
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
 import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
 import io.github.dasavarambharadwaj.healthplusplus.features.common.applySourceFilter
+import io.github.dasavarambharadwaj.healthplusplus.features.common.matchesSourceKey
 import io.github.dasavarambharadwaj.healthplusplus.features.common.preferPrimaryRows
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ActivityIntensityPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
@@ -185,8 +186,8 @@ class InsightEvaluationCoordinator(
         for (offset in 35 downTo 0) {
             val d = refDate.minusDays(offset.toLong())
             val dayRows = stepRawGrouped[d].orEmpty()
-            val primarySum = if (sourceFilter.isPriorityActive && dayRows.any { it.dataOriginPackage == sourceFilter.primaryPackage }) {
-                dayRows.filter { it.dataOriginPackage == sourceFilter.primaryPackage }
+            val primarySum = if (sourceFilter.isPriorityActive && dayRows.any { matchesSourceKey(it.dataOriginPackage, sourceFilter.primaryPackage) }) {
+                dayRows.filter { matchesSourceKey(it.dataOriginPackage, sourceFilter.primaryPackage) }
                     .sumOf { decode(StepsPayload.serializer(), it.payloadJson)?.count ?: 0L }
                     .takeIf { it > 0L }
             } else null

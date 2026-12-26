@@ -185,6 +185,7 @@ fun TodayScreen(
     val listState = rememberLazyListState()
     val trackFocusRequester = remember { FocusRequester() }
     var selectedMetricKey by remember { mutableStateOf<String?>(null) }
+    var selectedScoreItem by remember { mutableStateOf<DailyScoreItem?>(null) }
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -256,32 +257,50 @@ fun TodayScreen(
                         focusColors = focusColors,
                         onToggleEdit = onToggleEdit,
                     )
-                    if (availableSources.isNotEmpty()) {
-                        SourceFilterBar(
-                            availableSources = availableSources,
-                            selected = sourceFilter,
-                            onSelect = onSelectSourceFilter,
-                        )
-                    }
-                    val dailyScores = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot) }
-                    TodayScoresStrip(
-                        sleepScore = dailyScores.sleepScore,
-                        readinessScore = dailyScores.readinessScore,
-                        cardioLoad = dailyScores.cardioLoad,
-                        focusColors = focusColors,
-                        onOpenSleep = onOpenSleep,
-                        onOpenReadiness = onOpenSleepRecovery,
-                        onOpenCardio = onOpenWorkouts,
+                    PeriodNavRow(
+                        periodLabel = if (state.isViewingToday) "Today · ${state.dateLabel}" else state.dateLabel,
+                        canAdvanceNext = !state.isViewingToday,
+                        onPrev = {
+                            val prev = runCatching { java.time.LocalDate.parse(state.selectedDateIso).minusDays(1).toString() }.getOrNull()
+                            if (prev != null) onSelectDate(prev)
+                        },
+                        onNext = {
+                            val next = runCatching { java.time.LocalDate.parse(state.selectedDateIso).plusDays(1).toString() }.getOrNull()
+                            if (next != null) onSelectDate(next)
+                        },
+                        onReset = onBackToToday,
                     )
+                    val dailyScores = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot) }
+                    val enrichedMetricsByKey = remember(metricsByKey, dailyScores) {
+                        val sleepBase = metricsByKey[TodayMetricCatalog.KEY_SLEEP]
+                        if (sleepBase != null && dailyScores.sleepScore.numericScore != null) {
+                            val scorePrefix = "Score ${dailyScores.sleepScore.scoreText}"
+                            val nextSub = if (!sleepBase.secondaryText.isNullOrBlank()) {
+                                "$scorePrefix · ${sleepBase.secondaryText}"
+                            } else {
+                                scorePrefix
+                            }
+                            metricsByKey + (TodayMetricCatalog.KEY_SLEEP to sleepBase.copy(secondaryText = nextSub))
+                        } else {
+                            metricsByKey
+                        }
+                    }
                     FixedFocusPager(
                         layout = layout,
                         totalPages = totalPages,
-                        metricsByKey = metricsByKey,
+                        metricsByKey = enrichedMetricsByKey,
                         focusColors = focusColors,
                         onMetricClick = { metric ->
                             val handled = onOpenMetricRoute?.invoke(metric) == true
                             if (!handled) selectedMetricKey = metric.key
                         },
+                    )
+                    // Readiness, Cardio Load & Biological Age as regular Overview boxes
+                    // (styled identically to every other small box; tap to explain exact algorithm).
+                    OverviewScoreBoxesGrid(
+                        scores = dailyScores,
+                        focusColors = focusColors,
+                        onScoreClick = { item -> selectedScoreItem = item },
                     )
                     ReadOnlyQuickRow(
                         focusColors = focusColors,
@@ -394,6 +413,246 @@ fun TodayScreen(
             shape = RoundedCornerShape(topStart = HealthRadii.Large, topEnd = HealthRadii.Large),
         ) {
             MetricDetailSheet(metric = selectedMetric)
+        }
+    }
+
+    val scoreForSheet = selectedScoreItem
+    if (scoreForSheet != null) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedScoreItem = null },
+            containerColor = focusColors.surface,
+            shape = RoundedCornerShape(topStart = HealthRadii.Large, topEnd = HealthRadii.Large),
+        ) {
+            ScoreAlgorithmSheet(
+                item = scoreForSheet,
+                onOpenDetail = {
+                    selectedScoreItem = null
+                    when (scoreForSheet.title) {
+                        "Sleep score" -> onOpenSleep()
+                        "Readiness" -> onOpenSleepRecovery()
+                        "Cardio load" -> onOpenWorkouts()
+                        "Biological age" -> onOpenSources()
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OverviewScoreBoxesGrid(
+    scores: io.github.dasavarambharadwaj.healthplusplus.features.insights.DailyScoresSnapshot,
+    focusColors: HealthFocusColors,
+    onScoreClick: (DailyScoreItem) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("today_scores_strip"),
+        verticalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+        ) {
+            OverviewScoreBox(
+                item = scores.readinessScore,
+                focusColors = focusColors,
+                testTag = "today_score_readiness",
+                onClick = { onScoreClick(scores.readinessScore) },
+                modifier = Modifier.weight(1f),
+            )
+            OverviewScoreBox(
+                item = scores.cardioLoad,
+                focusColors = focusColors,
+                testTag = "today_score_cardio",
+                onClick = { onScoreClick(scores.cardioLoad) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+        ) {
+            OverviewScoreBox(
+                item = scores.biologicalAge,
+                focusColors = focusColors,
+                testTag = "today_score_bio_age",
+                onClick = { onScoreClick(scores.biologicalAge) },
+                modifier = Modifier.weight(1f),
+            )
+            OverviewScoreBox(
+                item = scores.sleepScore,
+                focusColors = focusColors,
+                testTag = "today_score_sleep",
+                onClick = { onScoreClick(scores.sleepScore) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OverviewScoreBox(
+    item: DailyScoreItem,
+    focusColors: HealthFocusColors,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHealthColors.current
+    val hasValue = item.numericScore != null
+    Surface(
+        modifier = modifier
+            .height(SMALL_TILE_HEIGHT)
+            .clip(RoundedCornerShape(HealthRadii.Large))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(HealthRadii.Large),
+        color = if (hasValue) focusColors.surface else focusColors.surfaceEmpty,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(focusColors.purple.iconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = when (item.title) {
+                        "Readiness" -> "⚡"
+                        "Cardio load" -> "♡"
+                        "Biological age" -> "◎"
+                        else -> "☾"
+                    },
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = item.scoreText,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = item.scaleLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = colors.inkSecondary,
+                        modifier = Modifier.padding(bottom = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreAlgorithmSheet(
+    item: DailyScoreItem,
+    onOpenDetail: () -> Unit,
+) {
+    val colors = LocalHealthColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+            .testTag("score_algorithm_sheet"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = item.scoreText,
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = "${item.scaleLabel} · ${item.statusLabel}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.inkSecondary,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "HOW IT IS CALCULATED",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = item.breakdown,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = when (item.title) {
+                        "Sleep score" -> "Formula weights: 45% duration (7–9h target), 25% efficiency, 20% deep+REM share, 10% timing regularity. Weights re-normalize automatically when optional inputs are missing."
+                        "Readiness" -> "Formula weights: 35% sleep score, 30% HRV vs. baseline, 25% resting HR vs. baseline, 10% breathing rate vs. baseline. Calculated purely on-device."
+                        "Cardio load" -> "0–21 daily strain index: active kcal ÷ 120 (max 9) + steps ÷ 2,500 (max 6) + daily avg MVPA min ÷ 10 (max 6)."
+                        "Biological age" -> "Uses the published HUNT Fitness Age equation (Nes et al., 2011) from your on-device profile + Health Connect resting HR. Rough population estimate, not clinical/cellular age."
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary,
+                )
+            }
+        }
+        Button(
+            onClick = onOpenDetail,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = when (item.title) {
+                    "Biological age" -> "Configure profile in You"
+                    else -> "Open full view"
+                },
+            )
         }
     }
 }

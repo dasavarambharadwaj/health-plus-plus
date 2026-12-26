@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.BackArrowButton
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
@@ -71,12 +72,10 @@ fun WorkoutDetailScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(
+                BackArrowButton(
                     onClick = onBack,
                     modifier = Modifier.testTag("workout_detail_back"),
-                ) {
-                    Text("‹ Back")
-                }
+                )
                 Text(
                     text = "Workout",
                     style = MaterialTheme.typography.titleMedium,

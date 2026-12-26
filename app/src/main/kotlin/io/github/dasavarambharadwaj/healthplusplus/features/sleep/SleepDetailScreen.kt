@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.BackArrowButton
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.FilterChipRow
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.LearnMoreLink
@@ -45,6 +46,7 @@ import io.github.dasavarambharadwaj.healthplusplus.features.charts.SleepNightDat
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeRangePills
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeRangePreset
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.DailyScoresCalculator
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceBottomSheetHost
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceDisclosureUi
@@ -137,9 +139,7 @@ fun SleepDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = onBack, modifier = Modifier.testTag("sleep_detail_back")) {
-                        Text("←", fontSize = 20.sp, color = ct.textPrimary)
-                    }
+                    BackArrowButton(onClick = onBack, modifier = Modifier.testTag("sleep_detail_back"))
                     Text("Sleep", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
                 }
             }
@@ -147,6 +147,61 @@ fun SleepDetailScreen(
             if (sourceFilterContent != null) {
                 item(key = "sl_source_filter") {
                     sourceFilterContent()
+                }
+            }
+
+            val sleepScore = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot).sleepScore }
+            item(key = "sl_score_card") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = ct.card,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Sleep score",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = ct.textSecondary,
+                            )
+                            Text(
+                                text = sleepScore.statusLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = sleepScore.scoreText,
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = sleepScore.scaleLabel,
+                                fontSize = 13.sp,
+                                color = ct.textSecondary,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        }
+                        Text(
+                            text = sleepScore.breakdown,
+                            fontSize = 12.sp,
+                            color = ct.textSecondary,
+                        )
+                    }
                 }
             }
 

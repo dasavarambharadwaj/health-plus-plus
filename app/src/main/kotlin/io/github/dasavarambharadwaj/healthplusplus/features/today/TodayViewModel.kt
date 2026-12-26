@@ -3,6 +3,8 @@ package io.github.dasavarambharadwaj.healthplusplus.features.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.common.observeSourceFilterPreference
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.AppStateRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
@@ -196,9 +198,10 @@ class TodayViewModel(
                 refreshTick,
                 permissionStateRepository.observeSnapshots(),
                 selectedDate,
-            ) { routines, _, _, date -> routines to date }
-                .collectLatest { (routines, date) ->
-                    loadSnapshot(routines, date)
+                appStateRepository.observeSourceFilterPreference(),
+            ) { routines, _, _, date, sourceFilter -> Triple(routines, date, sourceFilter) }
+                .collectLatest { (routines, date, sourceFilter) ->
+                    loadSnapshot(routines, date, sourceFilter)
                 }
         }
     }
@@ -291,6 +294,7 @@ class TodayViewModel(
     private suspend fun loadSnapshot(
         routines: List<TodayTrackRoutineTarget>,
         date: LocalDate?,
+        sourceFilter: SourceFilterPreference = SourceFilterPreference(),
     ) {
         loading.value = true
         try {
@@ -301,6 +305,7 @@ class TodayViewModel(
                     nowEpochMs = clockEpochMs(),
                     zoneId = zoneId,
                     selectedDate = date,
+                    sourceFilter = sourceFilter,
                 )
             }
             loadedSnapshot.value = snapshot

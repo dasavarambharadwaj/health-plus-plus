@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.StatusPill
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.BackArrowButton
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthStatusColors
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.client.HealthPermissionState
@@ -54,12 +55,10 @@ fun SyncDiagnosticsScreen(
         ) {
             item {
                 if (onBack != null) {
-                    TextButton(
+                    BackArrowButton(
                         onClick = onBack,
                         modifier = Modifier.testTag("diagnostics_back"),
-                    ) {
-                        Text("‹ Back to You")
-                    }
+                    )
                 }
                 Spacer(modifier = Modifier.height(HealthSpacing.Space3))
                 Text(

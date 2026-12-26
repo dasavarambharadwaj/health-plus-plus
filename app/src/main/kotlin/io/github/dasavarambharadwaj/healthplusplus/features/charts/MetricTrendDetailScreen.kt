@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.BackArrowButton
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceBottomSheetHost
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceDisclosureUi
@@ -114,9 +115,7 @@ fun MetricTrendDetailScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onBack, modifier = Modifier.testTag("metric_trend_back")) {
-                            Text("←", fontSize = 20.sp, color = ct.textPrimary)
-                        }
+                        BackArrowButton(onClick = onBack, modifier = Modifier.testTag("metric_trend_back"))
                         Text(
                             text = kind.title,
                             fontSize = 20.sp,

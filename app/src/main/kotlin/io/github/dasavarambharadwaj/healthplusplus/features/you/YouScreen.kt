@@ -45,6 +45,8 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHeal
 import io.github.dasavarambharadwaj.healthplusplus.features.common.FriendlyLabels
 import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterMode
 import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.common.canonicalSourceKey
+import io.github.dasavarambharadwaj.healthplusplus.features.common.matchesSourceKey
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemeMode
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemeSeed
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.BiologicalSex
@@ -493,6 +495,7 @@ fun YouScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 val distinctSources = state.connectedSources
+                                    .map(::canonicalSourceKey)
                                     .distinct()
                                     .sortedBy { FriendlyLabels.appLabel(it).lowercase() }
                                 Box(
@@ -527,7 +530,7 @@ fun YouScreen(
                                     )
                                 }
                                 distinctSources.forEach { pkg ->
-                                    val isPrimary = sourceFilter.primaryPackage == pkg
+                                    val isPrimary = matchesSourceKey(pkg, sourceFilter.primaryPackage)
                                     val appName = FriendlyLabels.appLabel(pkg)
                                     Box(
                                         modifier = Modifier
