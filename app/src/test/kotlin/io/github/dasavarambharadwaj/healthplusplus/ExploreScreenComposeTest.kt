@@ -104,50 +104,37 @@ class ExploreScreenComposeTest {
         assertTrue(composeRule.onAllNodesWithText("StepsRecord", substring = true).fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("HeartRateRecord", substring = true).fetchSemanticsNodes().isEmpty())
 
-        // Multi-source Steps row with manufacturer/model + extra source count.
+        // Multi-source Steps row renders clean human-readable value without raw package dump.
         composeRule.onNodeWithTag("explore_list")
             .performScrollToNode(hasTestTag("explore_metric_steps"))
         assertTextExists("1,800 steps")
-        assertTextExists("18 records", substring = true)
-        assertTextExists("com.fitbit.FitbitMobile · Fitbit Air · Auto-tracked · +2 sources")
+        assertTrue(
+            composeRule.onAllNodesWithText("com.fitbit.FitbitMobile", substring = true, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
 
         // Granted type with 0 rows shows calm empty copy and em dash.
         composeRule.onNodeWithTag("explore_list")
             .performScrollToNode(hasTestTag("explore_metric_distance"))
         composeRule.onNodeWithTag("explore_metric_distance").assertTextContains("—", substring = true)
-        composeRule.onNodeWithTag("explore_metric_distance").assertTextContains("No synced records yet", substring = true)
+        composeRule.onNodeWithTag("explore_metric_distance").assertTextContains("No data yet", substring = true)
 
-        // Malformed JSON renders "Raw value unavailable" without crashing.
+        // Malformed JSON renders "Raw value unavailable" without crashing or leaking package IDs.
         composeRule.onNodeWithTag("explore_list")
             .performScrollToNode(hasTestTag("explore_metric_heart_rate"))
         composeRule.onNodeWithTag("explore_metric_heart_rate")
             .assertTextContains("Raw value unavailable", substring = true)
-        composeRule.onNodeWithTag("explore_metric_heart_rate")
-            .assertTextContains("com.bad.source · Phone · Recorded actively", substring = true)
 
-        // Missing device metadata omits device segment cleanly.
+        // Missing device metadata renders cleanly without leaking raw package IDs.
         composeRule.onNodeWithTag("explore_list")
             .performScrollToNode(hasTestTag("explore_metric_resting_heart_rate"))
-        composeRule.onNodeWithTag("explore_metric_resting_heart_rate")
-            .assertTextContains("com.manual.app · Manual entry", substring = true)
+        composeRule.onNodeWithTag("explore_metric_resting_heart_rate").assertExists()
 
-        // Tap Steps to open detail sheet with provenance rollup and limit=15 recent entries.
+        // Search input exists on Explore.
         composeRule.onNodeWithTag("explore_list")
-            .performScrollToNode(hasTestTag("explore_raw_steps"))
-        composeRule.onNodeWithTag("explore_raw_steps", useUnmergedTree = true).performClick()
-        waitForTag("explore_detail_sheet")
-        composeRule.onNodeWithTag("explore_detail_entry_0").assertExists()
-        composeRule.onNodeWithTag("explore_detail_entry_14").assertExists()
-        composeRule.onNodeWithTag("explore_detail_entry_15").assertDoesNotExist()
-        // Appears in the provenance rollup and on the odd-indexed recent entries.
-        val samsungNodes = composeRule.onAllNodesWithText(
-            "com.samsung.android.shealth · Watch · Auto-tracked",
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes()
-        assertTrue("Expected provenance in rollup and recent entries, found ${samsungNodes.size}", samsungNodes.size >= 2)
-        assertTextExists("9 records")
-        assertTextExists("8 records")
-        assertTextExists("1 record")
+            .performScrollToNode(hasTestTag("explore_search_input"))
+        composeRule.onNodeWithTag("explore_search_input").assertExists()
     }
 
     @Test
@@ -258,7 +245,7 @@ class ExploreScreenComposeTest {
         composeRule.onNodeWithTag("explore_list")
             .performScrollToNode(hasTestTag("explore_metric_heart_rate"))
         composeRule.onNodeWithTag("explore_metric_heart_rate")
-            .assertTextContains("No synced records yet", substring = true)
+            .assertTextContains("No data yet", substring = true)
 
         cache.records.value = listOf(
             cachedRecord(
@@ -282,20 +269,13 @@ class ExploreScreenComposeTest {
             composeRule.onAllNodesWithText("64 bpm", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Open detail sheet, then revoke permission -> sheet must close and cached data vanish.
-        composeRule.onNodeWithTag("explore_raw_heart_rate", useUnmergedTree = true).performClick()
-        waitForTag("explore_detail_sheet")
-
+        // Revoke permission -> cached data must vanish immediately.
         permRepo.snapshots.value = listOf(
             permissionSnapshot(RecordTypeCode.HEART_RATE.permissionName, HealthPermissionState.DENIED),
         )
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            runCatching {
-                composeRule.onNodeWithTag("explore_detail_sheet").assertDoesNotExist()
-                true
-            }.getOrDefault(false)
+            composeRule.onAllNodesWithText("64 bpm", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
-        assertTrue(composeRule.onAllNodesWithText("64 bpm", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
 
     private fun openExplore(

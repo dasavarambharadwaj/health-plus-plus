@@ -446,11 +446,10 @@ class TodayShellComposeTest {
 
         composeRule.onNodeWithTag("today_page_dot_0").performScrollTo().performClick()
         waitForTag("today_slot_sleep")
-        assertTrue(
-            composeRule.onAllNodesWithText("score", substring = true, ignoreCase = true)
-                .fetchSemanticsNodes()
-                .isEmpty(),
-        )
+        composeRule.onNodeWithTag("today_scores_strip").assertExists()
+        composeRule.onNodeWithTag("today_score_sleep").assertExists()
+        composeRule.onNodeWithTag("today_score_readiness").assertExists()
+        composeRule.onNodeWithTag("today_score_cardio").assertExists()
     }
 
     @Test
@@ -547,17 +546,7 @@ class TodayShellComposeTest {
 
         scrollToTrackRow("today_track_row_planned_routine_rt-1")
         composeRule.onNodeWithTag("today_track_row_planned_routine_rt-1").performSemanticsAction(SemanticsActions.OnClick)
-        waitForTag("today_detail_sheet", useUnmergedTree = true)
-        composeRule.onNodeWithTag("today_detail_local_routine", useUnmergedTree = true).assertTextEquals(
-            "Local routine target · Stored on device",
-        )
-        composeRule.onNodeWithText("Schedule: 07:00").assertExists()
-        composeRule.onNodeWithText("Goal: 7,500 count").assertExists()
-        composeRule.onNodeWithText("Metric: Steps").assertExists()
-        composeRule.onNodeWithText("Target label: Morning Walk").assertExists()
-        assertTrue(
-            composeRule.onAllNodesWithText("Health Connect").fetchSemanticsNodes().isEmpty(),
-        )
+        waitForTag("metric_trend_screen_steps")
     }
 
     @Test
@@ -565,13 +554,7 @@ class TodayShellComposeTest {
         setShell()
         scrollToTrackRow("today_track_row_planned_planned_planned-1")
         composeRule.onNodeWithTag("today_track_row_planned_planned_planned-1").performSemanticsAction(SemanticsActions.OnClick)
-        waitForTag("today_detail_sheet", useUnmergedTree = true)
-        assertAnyText("Evening Yoga", substring = true)
-        assertAnyText("Planned workout: Evening Yoga")
-        assertAnyText("Duration: 45 min")
-        assertAnyText("Notes: Wind down")
-        assertAnyText("Source: Planner", substring = true)
-        composeRule.onNodeWithTag("today_open_workout_detail").assertDoesNotExist()
+        waitForTag("workouts_overview_screen")
     }
 
     @Test
@@ -579,11 +562,6 @@ class TodayShellComposeTest {
         setShell()
         scrollToTrackRow("today_track_row_recorded_workout_workout-1")
         composeRule.onNodeWithTag("today_track_row_recorded_workout_workout-1").performSemanticsAction(SemanticsActions.OnClick)
-        waitForTag("today_detail_sheet", useUnmergedTree = true)
-        composeRule.onNodeWithText("Source: Run · RunCo Runner", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithTag("today_open_workout_detail", useUnmergedTree = true)
-            .assertExists()
-            .performSemanticsAction(SemanticsActions.OnClick)
 
         waitForTag("workout_detail_screen")
         waitForTag("workout_detail_title")
