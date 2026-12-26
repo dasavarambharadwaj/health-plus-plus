@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -85,22 +86,23 @@ fun ExploreScreen(
     onSelectSourceFilter: (SourceFilterPreference) -> Unit = {},
 ) {
     val colors = LocalHealthColors.current
+    val locale = LocalLocale.current.platformLocale
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    val trimmedQuery = searchQuery.trim().lowercase(Locale.getDefault())
-    val filteredCategories = remember(state.categories, trimmedQuery) {
+    val trimmedQuery = searchQuery.trim().lowercase(locale)
+    val filteredCategories = remember(state.categories, trimmedQuery, locale) {
         if (trimmedQuery.isEmpty()) {
             state.categories
         } else {
             state.categories.mapNotNull { cat ->
-                val matchesCat = cat.group.displayTitle.lowercase(Locale.getDefault()).contains(trimmedQuery)
+                val matchesCat = cat.group.displayTitle.lowercase(locale).contains(trimmedQuery)
                 val granted = if (matchesCat) cat.grantedMetrics else cat.grantedMetrics.filter {
-                    it.title.lowercase(Locale.getDefault()).contains(trimmedQuery)
+                    it.title.lowercase(locale).contains(trimmedQuery)
                 }
                 val denied = if (matchesCat) cat.deniedMetrics else cat.deniedMetrics.filter {
-                    it.title.lowercase(Locale.getDefault()).contains(trimmedQuery)
+                    it.title.lowercase(locale).contains(trimmedQuery)
                 }
                 val unavail = if (matchesCat) cat.unavailableMetrics else cat.unavailableMetrics.filter {
-                    it.title.lowercase(Locale.getDefault()).contains(trimmedQuery)
+                    it.title.lowercase(locale).contains(trimmedQuery)
                 }
                 if (granted.isEmpty() && denied.isEmpty() && unavail.isEmpty()) null
                 else cat.copy(grantedMetrics = granted, deniedMetrics = denied, unavailableMetrics = unavail)

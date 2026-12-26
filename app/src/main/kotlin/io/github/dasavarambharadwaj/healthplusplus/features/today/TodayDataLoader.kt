@@ -1051,6 +1051,7 @@ class TodayDataLoader(
                     provenance = emptyList(),
                     detailLines = details,
                     isLocalRoutine = true,
+                    metricKey = target.metricKey,
                 )
             }
 

@@ -106,6 +106,7 @@ data class TodayTrackRow(
     val provenance: List<TodayProvenance> = emptyList(),
     val detailLines: List<String> = emptyList(),
     val isLocalRoutine: Boolean = false,
+    val metricKey: String? = null,
 )
 
 data class TodaySnapshot(

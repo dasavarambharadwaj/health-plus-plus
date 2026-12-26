@@ -76,6 +76,7 @@ import io.github.dasavarambharadwaj.healthplusplus.features.insights.InsightEval
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.observeLocalUserProfile
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.saveLocalUserProfile
+import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayMetricCatalog
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayMetricDataState
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayTrackKind
@@ -401,18 +402,10 @@ fun HealthNavHost(
                             TodayTrackKind.SUMMARY,
                             TodayTrackKind.ROUTINE_TARGET,
                             -> {
-                                val t = row.title.lowercase()
-                                val route = when {
-                                    "sleep" in t -> HealthRoutes.EXPLORE_SLEEP
-                                    "workout" in t || "exercise" in t || "run" in t || "walk" in t -> HealthRoutes.EXPLORE_WORKOUTS
-                                    "water" in t || "hydrat" in t -> HealthRoutes.metricTrend(SeriesKind.HYDRATION.name)
-                                    "weight" in t -> HealthRoutes.metricTrend(SeriesKind.WEIGHT.name)
-                                    "burn" in t || "calor" in t -> HealthRoutes.metricTrend(SeriesKind.ACTIVE_CALORIES.name)
-                                    "dist" in t -> HealthRoutes.metricTrend(SeriesKind.DISTANCE.name)
-                                    "heart" in t || "bpm" in t -> HealthRoutes.EXPLORE_HEART_RATE
-                                    "hrv" in t -> HealthRoutes.metricTrend(SeriesKind.HRV.name)
-                                    else -> HealthRoutes.metricTrend(SeriesKind.STEPS.name)
-                                }
+                                val exactRoute = row.metricKey
+                                    ?.let { TodayMetricCatalog.definition(it)?.recordType }
+                                    ?.let(::richRouteForRecordType)
+                                val route = exactRoute ?: HealthRoutes.metricTrend(SeriesKind.STEPS.name)
                                 navController.navigate(route)
                             }
                         }
