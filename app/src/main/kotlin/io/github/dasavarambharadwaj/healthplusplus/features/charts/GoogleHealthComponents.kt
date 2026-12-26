@@ -26,6 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -424,6 +427,8 @@ fun PersonalRangeLineChart(
         yMin,
     ).map { TimeSeriesLoader.formatValue(it, decimals) }
 
+    val latestPoints by rememberUpdatedState(points)
+    val latestOnSelect by rememberUpdatedState(onSelectIndex)
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -434,23 +439,23 @@ fun PersonalRangeLineChart(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .pointerInput(points.size) {
+                    .pointerInput(points) {
                         detectTapGestures { offset ->
-                            if (points.isNotEmpty()) {
-                                val idx = ((offset.x / size.width.coerceAtLeast(1)) * points.size)
-                                    .toInt().coerceIn(0, points.lastIndex)
-                                onSelectIndex(if (points[idx].value != null) idx else null)
+                            if (latestPoints.isNotEmpty()) {
+                                val idx = ((offset.x / size.width.coerceAtLeast(1)) * latestPoints.size)
+                                    .toInt().coerceIn(0, latestPoints.lastIndex)
+                                latestOnSelect(if (latestPoints[idx].value != null) idx else null)
                             }
                         }
                     }
-                    .pointerInput(points.size) {
+                    .pointerInput(points) {
                         detectHorizontalDragGestures(
                             onDragEnd = {},
                         ) { change, _ ->
-                            if (points.isNotEmpty()) {
-                                val idx = ((change.position.x / size.width.coerceAtLeast(1)) * points.size)
-                                    .toInt().coerceIn(0, points.lastIndex)
-                                if (points[idx].value != null) onSelectIndex(idx)
+                            if (latestPoints.isNotEmpty()) {
+                                val idx = ((change.position.x / size.width.coerceAtLeast(1)) * latestPoints.size)
+                                    .toInt().coerceIn(0, latestPoints.lastIndex)
+                                if (latestPoints[idx].value != null) latestOnSelect(idx)
                             }
                         }
                     },
@@ -595,17 +600,19 @@ fun MetricBarChart(
         }
         return
     }
+    val latestPoints by rememberUpdatedState(points)
+    val latestOnSelect by rememberUpdatedState(onSelectIndex)
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(190.dp)
-                .pointerInput(points.size) {
+                .pointerInput(points) {
                     detectTapGestures { offset ->
-                        if (points.isNotEmpty()) {
-                            val idx = ((offset.x / size.width.coerceAtLeast(1)) * points.size)
-                                .toInt().coerceIn(0, points.lastIndex)
-                            onSelectIndex(if (points[idx].value != null) idx else null)
+                        if (latestPoints.isNotEmpty()) {
+                            val idx = ((offset.x / size.width.coerceAtLeast(1)) * latestPoints.size)
+                                .toInt().coerceIn(0, latestPoints.lastIndex)
+                            latestOnSelect(if (latestPoints[idx].value != null) idx else null)
                         }
                     }
                 },
@@ -886,7 +893,7 @@ fun MultiLaneHypnogram(
 ) {
     val ct = LocalHealthChartTokens.current
     val locale = LocalLocale.current.platformLocale
-    val timeFmt = DateTimeFormatter.ofPattern("h:mm a", locale)
+    val timeFmt = remember(locale) { DateTimeFormatter.ofPattern("h:mm a", locale) }
     val totalSpan = (data.endMs - data.startMs).coerceAtLeast(1L)
     val startLabel = Instant.ofEpochMilli(data.startMs).atZone(zoneId).format(timeFmt).lowercase()
     val midLabel = Instant.ofEpochMilli(data.startMs + totalSpan / 2L).atZone(zoneId).format(timeFmt).lowercase()
@@ -1143,21 +1150,27 @@ fun CgmTargetBandChart(
     val yMax = maxOf(220.0, points.maxOf { it.mgDl } + 15.0)
     val ySpan = (yMax - yMin).coerceAtLeast(1.0)
 
+    val latestPoints by rememberUpdatedState(points)
+    val latestOnSelect by rememberUpdatedState(onSelectIndex)
     Row(modifier = modifier.fillMaxWidth().height(170.dp)) {
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .pointerInput(points.size) {
+                .pointerInput(points) {
                     detectTapGestures { offset ->
-                        val idx = ((offset.x / size.width.coerceAtLeast(1)) * points.size).toInt().coerceIn(0, points.lastIndex)
-                        onSelectIndex(idx)
+                        if (latestPoints.isNotEmpty()) {
+                            val idx = ((offset.x / size.width.coerceAtLeast(1)) * latestPoints.size).toInt().coerceIn(0, latestPoints.lastIndex)
+                            latestOnSelect(idx)
+                        }
                     }
                 }
-                .pointerInput(points.size) {
+                .pointerInput(points) {
                     detectHorizontalDragGestures { change, _ ->
-                        val idx = ((change.position.x / size.width.coerceAtLeast(1)) * points.size).toInt().coerceIn(0, points.lastIndex)
-                        onSelectIndex(idx)
+                        if (latestPoints.isNotEmpty()) {
+                            val idx = ((change.position.x / size.width.coerceAtLeast(1)) * latestPoints.size).toInt().coerceIn(0, latestPoints.lastIndex)
+                            latestOnSelect(idx)
+                        }
                     }
                 },
         ) {

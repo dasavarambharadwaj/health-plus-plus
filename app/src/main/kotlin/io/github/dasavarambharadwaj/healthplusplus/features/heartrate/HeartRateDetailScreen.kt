@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,10 +76,10 @@ fun HeartRateDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val ct = LocalHealthChartTokens.current
-    var selectedRange by remember { mutableStateOf(TimeRangePreset.DAY) }
-    var periodOffset by remember(selectedRange) { mutableIntStateOf(0) }
+    var selectedRange by rememberSaveable { mutableStateOf(TimeRangePreset.DAY) }
+    var periodOffset by rememberSaveable(selectedRange) { mutableIntStateOf(0) }
     var scrubbedIdx by remember(selectedRange, periodOffset) { mutableStateOf<Int?>(null) }
-    var showAccuracyCard by remember { mutableStateOf(true) }
+    var showAccuracyCard by rememberSaveable { mutableStateOf(true) }
     var data by remember { mutableStateOf<HeartRatePeriodData?>(null) }
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
 

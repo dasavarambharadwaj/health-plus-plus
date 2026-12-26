@@ -1,6 +1,8 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.insights
 
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ActivityIntensityPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BasalMetabolicRatePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BloodGlucosePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BloodPressurePayload
@@ -25,6 +27,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeC
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedRecordRow
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.AggregateMetricKey
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.ActivityRules
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.BodyCompositionRules
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.CardioRules
@@ -115,7 +118,7 @@ class InsightEvaluationCoordinator(
         }.getOrDefault(emptyMap())
 
         fun granted(type: RecordTypeCode): Boolean =
-            perms[type.permissionName] == HealthPermissionState.GRANTED || perms.isEmpty()
+            perms[type.permissionName] == HealthPermissionState.GRANTED
 
         suspend fun rows(type: RecordTypeCode, startMs: Long = start90Ms): List<CachedRecordRow> {
             if (!granted(type)) return emptyList()
@@ -145,8 +148,20 @@ class InsightEvaluationCoordinator(
         } else null
 
         val stepRows = rows(RecordTypeCode.STEPS, refDate.minusDays(35).atStartOfDay(zoneId).toInstant().toEpochMilli())
-        val stepsByDate = stepRows.groupBy { toLocalDate(it.startTimeEpochMs) }.mapValues { (_, list) ->
-            list.sumOf { decode(StepsPayload.serializer(), it.payloadJson)?.count ?: 0L }
+        val stepRawGrouped = stepRows.groupBy { toLocalDate(it.startTimeEpochMs) }
+        val stepsByDate = mutableMapOf<LocalDate, Long>()
+        for (offset in 35 downTo 0) {
+            val d = refDate.minusDays(offset.toLong())
+            val bucketVal = runCatching {
+                healthCacheRepository.getAggregateBucket(AggregateMetricKey.STEPS_COUNT.storageKey, d.toString())
+                    ?.let { decode(AggregateBucketPayload.serializer(), it.valueJson) }
+                    ?.let { (it.longValue ?: it.doubleValue?.toLong()) }
+            }.getOrNull()
+            val v = bucketVal ?: stepRawGrouped[d]
+                ?.groupBy { it.dataOriginPackage }
+                ?.values
+                ?.maxOfOrNull { list -> list.sumOf { decode(StepsPayload.serializer(), it.payloadJson)?.count ?: 0L } }
+            if (v != null && v > 0L) stepsByDate[d] = v
         }
         val stepsDaily = if (stepsByDate.isNotEmpty()) {
             runCatching {
@@ -162,8 +177,19 @@ class InsightEvaluationCoordinator(
         val recentDailySteps = (6 downTo 0).map { offset -> stepsByDate[refDate.minusDays(offset.toLong())] ?: 0L }
 
         val activeKcalRows = rows(RecordTypeCode.ACTIVE_CALORIES_BURNED, refDate.minusDays(35).atStartOfDay(zoneId).toInstant().toEpochMilli())
-        val activeKcalDaily = activeKcalRows.groupBy { toLocalDate(it.startTimeEpochMs) }.map { (d, list) ->
-            d to list.sumOf { decode(EnergyPayload.serializer(), it.payloadJson)?.kilocalories ?: 0.0 }
+        val kcalRawGrouped = activeKcalRows.groupBy { toLocalDate(it.startTimeEpochMs) }
+        val activeKcalDaily = (35 downTo 0).mapNotNull { offset ->
+            val d = refDate.minusDays(offset.toLong())
+            val bucketVal = runCatching {
+                healthCacheRepository.getAggregateBucket(AggregateMetricKey.ACTIVE_CALORIES_KCAL.storageKey, d.toString())
+                    ?.let { decode(AggregateBucketPayload.serializer(), it.valueJson) }
+                    ?.let { it.doubleValue ?: it.longValue?.toDouble() }
+            }.getOrNull()
+            val v = bucketVal ?: kcalRawGrouped[d]
+                ?.groupBy { it.dataOriginPackage }
+                ?.values
+                ?.maxOfOrNull { list -> list.sumOf { decode(EnergyPayload.serializer(), it.payloadJson)?.kilocalories ?: 0.0 } }
+            if (v != null && v > 0.0) d to v else null
         }
         val activeEnergy = if (activeKcalDaily.isNotEmpty()) {
             runCatching { ActivityRules.evaluateActiveEnergyBaseline(ActivityRules.ActiveEnergyInput(activeKcalDaily, refDate)) }.getOrNull()
@@ -195,8 +221,10 @@ class InsightEvaluationCoordinator(
         }.sortedByDescending { it.endTime }
         val latestSleep = sleepSessions.firstOrNull()
         val sleepDuration = if (sleepSessions.isNotEmpty()) {
-            val nights = sleepSessions.groupBy { it.date }.map { (d, list) ->
-                d to list.sumOf { (it.endTime.toEpochMilli() - it.startTime.toEpochMilli()) / 60_000.0 }
+            // Take the single longest sleep session per end date to avoid 2x multi-source/nap inflation.
+            val nights = sleepSessions.groupBy { it.date }.mapNotNull { (d, list) ->
+                val primary = list.maxByOrNull { it.endTime.toEpochMilli() - it.startTime.toEpochMilli() } ?: return@mapNotNull null
+                d to ((primary.endTime.toEpochMilli() - primary.startTime.toEpochMilli()) / 60_000.0)
             }
             runCatching { SleepRules.evaluateDurationBand(SleepRules.SleepDurationInput(nights, refDate, profileCtx)) }.getOrNull()
         } else null
@@ -235,12 +263,16 @@ class InsightEvaluationCoordinator(
         val rhrDaily = rhrRows.mapNotNull { row ->
             val p = decode(RestingHeartRatePayload.serializer(), row.payloadJson) ?: return@mapNotNull null
             toLocalDate(row.startTimeEpochMs) to p.beatsPerMinute.toDouble()
-        }
+        }.groupBy({ it.first }, { it.second }).map { (d, vals) -> d to vals.average() }
         val rhrBaseline = if (rhrDaily.isNotEmpty()) {
             runCatching { RecoveryRules.evaluateRhrBaselineDelta(RecoveryRules.RhrBaselineInput(rhrDaily, refDate)) }.getOrNull()
         } else null
 
-        val skinRows = rows(RecordTypeCode.SKIN_TEMPERATURE, refDate.minusDays(35).atStartOfDay(zoneId).toInstant().toEpochMilli())
+        val skinStartMs = refDate.minusDays(35).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val skinRows = if (granted(RecordTypeCode.SKIN_TEMPERATURE)) {
+            runCatching { healthCacheRepository.getOverlappingRecords(RecordTypeCode.SKIN_TEMPERATURE, skinStartMs, nowMs) }
+                .getOrDefault(emptyList())
+        } else emptyList()
         val skinSamples = skinRows.flatMap { row ->
             val p = decode(SkinTemperaturePayload.serializer(), row.payloadJson) ?: return@flatMap emptyList()
             val loc = mapSkinTempLocation(p.measurementLocation)
@@ -255,7 +287,7 @@ class InsightEvaluationCoordinator(
         val respDaily = respRows.mapNotNull { row ->
             val p = decode(RespiratoryRatePayload.serializer(), row.payloadJson) ?: return@mapNotNull null
             toLocalDate(row.startTimeEpochMs) to p.breathsPerMinute
-        }
+        }.groupBy({ it.first }, { it.second }).map { (d, vals) -> d to vals.average() }
         val respRateBaseline = if (respDaily.isNotEmpty()) {
             runCatching { RecoveryRules.evaluateRespRateBaselineDelta(RecoveryRules.RespRateBaselineInput(respDaily, refDate)) }.getOrNull()
         } else null
@@ -276,9 +308,9 @@ class InsightEvaluationCoordinator(
             val startMin = s.startTime.epochSecond / 60L
             val endMin = s.endTime.epochSecond / 60L
             runCatching {
-                healthCacheRepository.getHeartRateMinutes(startMin, endMin)
-                    .sortedBy { it.epochMinute }
-                    .map { it.avgBpm.toInt() }
+                TimeSeriesLoader.collapseHeartRateMinutes(
+                    healthCacheRepository.getHeartRateMinutes(startMin, endMin),
+                ).map { it.avgBpm.toInt() }
             }.getOrDefault(emptyList())
         }.orEmpty()
         val latestSleepHrvPoints = latestSleep?.let { s ->

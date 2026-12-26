@@ -257,25 +257,23 @@ class RoomAppStateRepository(
         preference: StoredThemePreference,
         updatedEpochMs: Long,
     ) = withContext(dispatchers.io) {
-        userSettingDao.replace(
-            UserSettingEntity(
-                settingKey = AppStateRepository.KEY_THEME_MODE,
-                settingValue = preference.mode.name,
-                updatedEpochMs = updatedEpochMs,
-            ),
-        )
-        userSettingDao.replace(
-            UserSettingEntity(
-                settingKey = AppStateRepository.KEY_THEME_SEED,
-                settingValue = preference.seed.name,
-                updatedEpochMs = updatedEpochMs,
-            ),
-        )
-        userSettingDao.replace(
-            UserSettingEntity(
-                settingKey = AppStateRepository.KEY_USE_DYNAMIC_COLOR,
-                settingValue = preference.useDynamicColor.toString(),
-                updatedEpochMs = updatedEpochMs,
+        userSettingDao.replaceAll(
+            listOf(
+                UserSettingEntity(
+                    settingKey = AppStateRepository.KEY_THEME_MODE,
+                    settingValue = preference.mode.name,
+                    updatedEpochMs = updatedEpochMs,
+                ),
+                UserSettingEntity(
+                    settingKey = AppStateRepository.KEY_THEME_SEED,
+                    settingValue = preference.seed.name,
+                    updatedEpochMs = updatedEpochMs,
+                ),
+                UserSettingEntity(
+                    settingKey = AppStateRepository.KEY_USE_DYNAMIC_COLOR,
+                    settingValue = preference.useDynamicColor.toString(),
+                    updatedEpochMs = updatedEpochMs,
+                ),
             ),
         )
     }

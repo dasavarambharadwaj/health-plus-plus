@@ -78,13 +78,17 @@ class TodayDataLoader(
         }.getOrElse { emptyList() }
         val ribbon = (6 downTo 0).map { offset ->
             val d = todayDate.minusDays(offset.toLong())
+            val hasBucket = runCatching {
+                healthCacheRepository.getAggregateBucket(AggregateMetricKey.STEPS_COUNT.storageKey, d.toString()) != null ||
+                    healthCacheRepository.getAggregateBucket(AggregateMetricKey.ACTIVE_CALORIES_KCAL.storageKey, d.toString()) != null
+            }.getOrDefault(false)
             TodayDateRibbonItem(
                 localDateIso = d.toString(),
                 dayInitial = d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.US),
                 dayOfMonth = d.dayOfMonth,
                 isSelected = d == effectiveDate,
                 isToday = d == todayDate,
-                hasCachedData = ctx.latestByTypeCode.values.any { row ->
+                hasCachedData = hasBucket || ctx.latestByTypeCode.values.any { row ->
                     Instant.ofEpochMilli(row.startTimeEpochMs).atZone(zoneId).toLocalDate() == d
                 },
             )
@@ -263,9 +267,9 @@ class TodayDataLoader(
             }
             if (direct != null) return direct
 
-            // Story 3.3 (E03-REQ-13): When no record exists on the selected date (and the cache read
-            // did not fail), surface the latest available cached reading labeled with its date.
-            val latestCached = if (definition.recordType !in failedTypes) {
+            // Story 3.3 (E03-REQ-13): Only fall back to the latest cached reading when viewing TODAY
+            // so historical dates never display future/wrong-day values.
+            val latestCached = if (isViewingToday && definition.recordType !in failedTypes) {
                 latestByTypeCode[definition.recordType.code]
             } else {
                 null
@@ -309,9 +313,20 @@ class TodayDataLoader(
             )
         }
 
+        private val shortDateFmt = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+
         private fun formatShortDate(epochMs: Long, zoneId: ZoneId): String =
-            Instant.ofEpochMilli(epochMs).atZone(zoneId).toLocalDate()
-                .format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
+            Instant.ofEpochMilli(epochMs).atZone(zoneId).toLocalDate().format(shortDateFmt)
+
+        private fun singleOriginAdditiveSum(
+            records: List<CachedRecordRow>,
+            extractor: (CachedRecordRow) -> Double,
+        ): Double? {
+            if (records.isEmpty()) return null
+            return records.groupBy { it.dataOriginPackage }
+                .values
+                .maxOfOrNull { originRows -> originRows.sumOf(extractor) }
+        }
 
         private fun missingDataMessage(definition: TodayMetricDefinition): String =
             if (permissions[definition.requiredPermission] == HealthPermissionState.GRANTED) {
@@ -468,10 +483,10 @@ class TodayDataLoader(
         private suspend fun buildSteps(definition: TodayMetricDefinition): TodayMetricValue? {
             val aggregate = aggregate(AggregateMetricKey.STEPS_COUNT)
             val records = recordsInRange(RecordTypeCode.STEPS)
-            val recordsTotal = records.sumOf { row ->
+            val recordsTotal = singleOriginAdditiveSum(records) { row ->
                 decodeOrNull(StepsPayload.serializer(), row.payloadJson)?.count?.toDouble() ?: 0.0
             }
-            val value = aggregate?.value ?: recordsTotal.takeIf { records.isNotEmpty() }
+            val value = aggregate?.value ?: recordsTotal
             if (value == null || value < 0.0) return null
             return buildRingMetric(
                 definition = definition,
@@ -485,10 +500,10 @@ class TodayDataLoader(
         private suspend fun buildDistance(definition: TodayMetricDefinition): TodayMetricValue? {
             val aggregate = aggregate(AggregateMetricKey.DISTANCE_METERS)
             val records = recordsInRange(RecordTypeCode.DISTANCE)
-            val recordsTotal = records.sumOf { row ->
+            val recordsTotal = singleOriginAdditiveSum(records) { row ->
                 decodeOrNull(DistancePayload.serializer(), row.payloadJson)?.meters ?: 0.0
             }
-            val value = aggregate?.value ?: recordsTotal.takeIf { records.isNotEmpty() }
+            val value = aggregate?.value ?: recordsTotal
             if (value == null || value < 0.0) return null
             return buildRingMetric(
                 definition = definition,
@@ -502,10 +517,10 @@ class TodayDataLoader(
         private suspend fun buildActiveBurn(definition: TodayMetricDefinition): TodayMetricValue? {
             val aggregate = aggregate(AggregateMetricKey.ACTIVE_CALORIES_KCAL)
             val records = recordsInRange(RecordTypeCode.ACTIVE_CALORIES_BURNED)
-            val recordsTotal = records.sumOf { row ->
+            val recordsTotal = singleOriginAdditiveSum(records) { row ->
                 decodeOrNull(EnergyPayload.serializer(), row.payloadJson)?.kilocalories ?: 0.0
             }
-            val value = aggregate?.value ?: recordsTotal.takeIf { records.isNotEmpty() }
+            val value = aggregate?.value ?: recordsTotal
             if (value == null || value < 0.0) return null
             return buildRingMetric(
                 definition = definition,
@@ -519,10 +534,10 @@ class TodayDataLoader(
         private suspend fun buildFloors(definition: TodayMetricDefinition): TodayMetricValue? {
             val aggregate = aggregate(AggregateMetricKey.FLOORS_CLIMBED)
             val records = recordsInRange(RecordTypeCode.FLOORS_CLIMBED)
-            val recordsTotal = records.sumOf { row ->
+            val recordsTotal = singleOriginAdditiveSum(records) { row ->
                 decodeOrNull(FloorsClimbedPayload.serializer(), row.payloadJson)?.floors ?: 0.0
             }
-            val value = aggregate?.value ?: recordsTotal.takeIf { records.isNotEmpty() }
+            val value = aggregate?.value ?: recordsTotal
             if (value == null || value < 0.0) return null
             return buildRingMetric(
                 definition = definition,
@@ -748,10 +763,10 @@ class TodayDataLoader(
         private suspend fun buildTotalBurn(definition: TodayMetricDefinition): TodayMetricValue? {
             val aggregate = aggregate(AggregateMetricKey.TOTAL_CALORIES_KCAL)
             val records = recordsInRange(RecordTypeCode.TOTAL_CALORIES_BURNED)
-            val recordsTotal = records.sumOf { row ->
+            val recordsTotal = singleOriginAdditiveSum(records) { row ->
                 decodeOrNull(EnergyPayload.serializer(), row.payloadJson)?.kilocalories ?: 0.0
             }
-            val value = aggregate?.value ?: recordsTotal.takeIf { records.isNotEmpty() }
+            val value = aggregate?.value ?: recordsTotal
             if (value == null || value < 0.0) return null
             val provenance = combineProvenance(records, aggregate)
             val baseDetails = buildList {

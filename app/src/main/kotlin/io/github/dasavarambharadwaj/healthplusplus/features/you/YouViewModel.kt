@@ -191,7 +191,15 @@ class YouViewModel(
     }
 
     suspend fun buildExportJson(): String = withContext(dispatchers.io) {
-        val latest = runCatching { healthCacheRepository.getLatestRecordPerType() }.getOrDefault(emptyList())
+        val perms = runCatching {
+            permissionStateRepository.getSnapshots().associate { it.permissionName to it.state }
+        }.getOrDefault(emptyMap())
+        val allRows = RecordTypeCode.entries
+            .filter { perms[it.permissionName] == HealthPermissionState.GRANTED }
+            .flatMap { type ->
+                runCatching { healthCacheRepository.getRecentRecords(type, 500) }.getOrDefault(emptyList())
+            }
+            .sortedByDescending { it.startTimeEpochMs }
         val state = uiState.value
         val json = Json { prettyPrint = true }
         val obj = buildJsonObject {
@@ -201,8 +209,9 @@ class YouViewModel(
             put("unlockedRules", state.unlockedRuleCount)
             put("stepsTarget", state.stepsTarget)
             put("bedtimeHour", state.bedtimeHour)
-            put("latestRecords", buildJsonArray {
-                latest.forEach { row ->
+            put("recordCount", allRows.size)
+            put("records", buildJsonArray {
+                allRows.forEach { row ->
                     add(buildJsonObject {
                         put("recordId", row.recordId)
                         put("typeCode", row.typeCode)
@@ -218,12 +227,21 @@ class YouViewModel(
     }
 
     suspend fun buildExportCsv(): String = withContext(dispatchers.io) {
-        val latest = runCatching { healthCacheRepository.getLatestRecordPerType() }.getOrDefault(emptyList())
+        val perms = runCatching {
+            permissionStateRepository.getSnapshots().associate { it.permissionName to it.state }
+        }.getOrDefault(emptyMap())
+        val allRows = RecordTypeCode.entries
+            .filter { perms[it.permissionName] == HealthPermissionState.GRANTED }
+            .flatMap { type ->
+                runCatching { healthCacheRepository.getRecentRecords(type, 500) }.getOrDefault(emptyList())
+            }
+            .sortedByDescending { it.startTimeEpochMs }
+        fun esc(s: String): String = "\"${s.replace("\"", "\"\"")}\""
         buildString {
-            appendLine("recordId,typeCode,origin,localDate,startEpochMs,endEpochMs")
-            latest.forEach { row ->
+            appendLine("recordId,typeCode,origin,localDate,startEpochMs,endEpochMs,payloadJson")
+            allRows.forEach { row ->
                 val date = Instant.ofEpochMilli(row.startTimeEpochMs).atZone(zoneId).toLocalDate()
-                appendLine("${row.recordId},${row.typeCode},${row.dataOriginPackage},$date,${row.startTimeEpochMs},${row.endTimeEpochMs}")
+                appendLine("${esc(row.recordId)},${row.typeCode},${esc(row.dataOriginPackage)},$date,${row.startTimeEpochMs},${row.endTimeEpochMs},${esc(row.payloadJson)}")
             }
         }
     }

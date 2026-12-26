@@ -59,20 +59,24 @@ internal fun formatExerciseDuration(durationMs: Long): String {
     }
 }
 
+private val TIME_OF_DAY_FMT = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+private val DATE_LABEL_FMT = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+private val DATE_TIME_FMT = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US)
+
 internal fun formatTimeOfDay(epochMs: Long, zoneId: ZoneId): String =
     Instant.ofEpochMilli(epochMs)
         .atZone(zoneId)
-        .format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+        .format(TIME_OF_DAY_FMT)
 
 internal fun formatDateLabel(epochMs: Long, zoneId: ZoneId): String =
     Instant.ofEpochMilli(epochMs)
         .atZone(zoneId)
-        .format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US))
+        .format(DATE_LABEL_FMT)
 
 internal fun formatDateTime(epochMs: Long, zoneId: ZoneId): String =
     Instant.ofEpochMilli(epochMs)
         .atZone(zoneId)
-        .format(DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US))
+        .format(DATE_TIME_FMT)
 
 internal fun formatDistanceCompact(meters: Double): String = when {
     meters <= 0.0 -> ""
@@ -91,6 +95,7 @@ internal fun sleepStageLabel(stage: Int): String = when (stage) {
     4 -> "Light"
     5 -> "Deep"
     6 -> "REM"
+    7 -> "Awake in bed"
     else -> "Stage $stage"
 }
 

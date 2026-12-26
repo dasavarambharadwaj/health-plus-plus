@@ -1,6 +1,7 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.charts
 
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BasalMetabolicRatePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BloodGlucosePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BloodPressurePayload
@@ -26,9 +27,11 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.Vo2MaxPayloa
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.WeightPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.client.HealthPermissionState
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedHeartRateMinute
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedRecordRow
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.AggregateMetricKey
 import kotlinx.serialization.KSerializer
 import java.time.Instant
 import java.time.LocalDate
@@ -40,9 +43,16 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * Pure read-only time-series loader over `health_cache.db` powering every Google Health-style
- * chart (`D/W/M/3M/Y`, personal-range sparklines, scrubbable HR curves, connected Sleep
- * hypnogram, Exercise Week/Month overview, BP paired readings, and CGM curves) (`INV-1`–`INV-4`).
+ * Pure read-only time-series loader over `health_cache.db` powering every chart (`D/W/M/3M/Y`,
+ * personal-range sparklines, scrubbable HR curves, connected Sleep hypnogram, Exercise Week/Month
+ * overview, BP paired readings, and CGM curves) (`INV-1`–`INV-4`).
+ *
+ * Anti-double-counting policy:
+ * - Reads Health Connect's deduplicated `aggregate_buckets` FIRST for additive & aggregate metrics.
+ * - Falls back to single primary `dataOriginPackage` per day (highest total/count) rather than
+ *   summing overlapping records from multiple apps.
+ * - Collapses `heart_rate_minutes` by `epochMinute` using sample-count-weighted averaging.
+ * - Fails closed on missing/denied permissions (`INV-4`).
  */
 class TimeSeriesLoader(
     private val healthCacheRepository: HealthCacheRepository,
@@ -62,7 +72,21 @@ class TimeSeriesLoader(
             .getOrDefault(emptyMap())
 
     private fun isGranted(perms: Map<String, HealthPermissionState>, type: RecordTypeCode): Boolean =
-        perms[type.permissionName] == HealthPermissionState.GRANTED || perms.isEmpty()
+        perms[type.permissionName] == HealthPermissionState.GRANTED
+
+    private suspend fun loadAggregateValueForDate(kind: SeriesKind, date: LocalDate): Double? {
+        val key = aggregateKeyFor(kind) ?: return null
+        val bucket = runCatching {
+            healthCacheRepository.getAggregateBucket(key.storageKey, date.toString())
+        }.getOrNull() ?: return null
+        val payload = decode(AggregateBucketPayload.serializer(), bucket.valueJson) ?: return null
+        val raw = payload.doubleValue ?: payload.longValue?.toDouble() ?: return null
+        return when (kind) {
+            SeriesKind.DISTANCE -> raw / 1000.0
+            SeriesKind.MINDFULNESS -> raw / 60.0
+            else -> raw
+        }
+    }
 
     suspend fun loadVitalsHub(): List<VitalSparkCardData> {
         val perms = permissionMap()
@@ -70,8 +94,7 @@ class TimeSeriesLoader(
         val start30 = today.minusDays(29).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val endMs = today.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
         return SeriesKind.vitalsHubKinds.map { kind ->
-            val granted = isGranted(perms, kind.recordType)
-            if (!granted) {
+            if (!isGranted(perms, kind.recordType)) {
                 VitalSparkCardData(
                     kind = kind,
                     latestValueText = "No access",
@@ -84,9 +107,13 @@ class TimeSeriesLoader(
                 )
             } else {
                 val rows = runCatching {
-                    healthCacheRepository.getRecordsInRange(kind.recordType, start30, endMs)
+                    if (kind == SeriesKind.SKIN_TEMP) {
+                        healthCacheRepository.getOverlappingRecords(kind.recordType, start30, endMs)
+                    } else {
+                        healthCacheRepository.getRecordsInRange(kind.recordType, start30, endMs)
+                    }
                 }.getOrDefault(emptyList())
-                val dailyValues = aggregateByLocalDate(kind, rows)
+                val dailyValues = aggregateByLocalDate(kind, rows, today.minusDays(29), today)
                 val range = computePersonalRange(dailyValues.values.toList())
                 val last7 = (6 downTo 0).map { offset ->
                     val d = today.minusDays(offset.toLong())
@@ -149,9 +176,13 @@ class TimeSeriesLoader(
         val queryStart = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val queryEnd = endDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
         val rows = runCatching {
-            healthCacheRepository.getRecordsInRange(kind.recordType, queryStart, queryEnd)
+            if (kind == SeriesKind.SKIN_TEMP) {
+                healthCacheRepository.getOverlappingRecords(kind.recordType, queryStart, queryEnd)
+            } else {
+                healthCacheRepository.getRecordsInRange(kind.recordType, queryStart, queryEnd)
+            }
         }.getOrDefault(emptyList())
-        val dailyValues = aggregateByLocalDate(kind, rows)
+        val dailyValues = aggregateByLocalDate(kind, rows, startDate, endDate)
         val points = buildBucketedPoints(kind, range, startDate, endDate, today, dailyValues)
         val numericValues = points.mapNotNull { it.value }
         val personalRange = if (!kind.isAdditive) computePersonalRange(numericValues) else null
@@ -232,12 +263,14 @@ class TimeSeriesLoader(
         }
         val queryStartMs = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val queryEndMs = endDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
-        val minutes = runCatching {
+        val rawMinutes = runCatching {
             healthCacheRepository.getHeartRateMinutes(queryStartMs / 60_000L, queryEndMs / 60_000L)
         }.getOrDefault(emptyList())
+        // Collapse duplicate per-source rows into ONE entry per epochMinute (fixes 2x HR zone inflation & spikes).
+        val minutes = collapseHeartRateMinutes(rawMinutes)
 
         val daySamples = if (range == TimeRangePreset.DAY) {
-            minutes.sortedBy { it.epochMinute }.map { m ->
+            minutes.map { m ->
                 val bpm = m.avgBpm.roundToInt()
                 val ms = m.epochMinute * 60_000L
                 HrSamplePoint(
@@ -253,8 +286,7 @@ class TimeSeriesLoader(
 
         val zoneCounts = IntArray(4)
         minutes.forEach { m ->
-            val z = zoneForBpm(m.avgBpm.roundToInt(), hrMax)
-            zoneCounts[z] += 1
+            zoneCounts[zoneForBpm(m.avgBpm.roundToInt(), hrMax)] += 1
         }
         val totalMin = zoneCounts.sum().coerceAtLeast(1)
         val zLightLow = (hrMax * 0.50).roundToInt()
@@ -304,7 +336,7 @@ class TimeSeriesLoader(
         val sleepWindow = if (range == TimeRangePreset.DAY && isGranted(perms, RecordTypeCode.SLEEP_SESSION)) {
             runCatching {
                 healthCacheRepository.getOverlappingRecords(RecordTypeCode.SLEEP_SESSION, queryStartMs, queryEndMs)
-                    .maxByOrNull { it.endTimeEpochMs }
+                    .maxByOrNull { it.endTimeEpochMs - it.startTimeEpochMs }
                     ?.let { it.startTimeEpochMs to it.endTimeEpochMs }
             }.getOrNull()
         } else null
@@ -362,37 +394,62 @@ class TimeSeriesLoader(
                 canAdvanceNext = safeOffset < 0,
             )
         }
-        val queryStart = targetDate.minusDays(35).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        // Cover the full requested range (3M = 90d, Y = 365d) and use getOverlappingRecords.
+        val lookbackDays = maxOf(35L, range.daySpan)
+        val queryStart = targetDate.minusDays(lookbackDays).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val queryEnd = targetDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
         val allRows = runCatching {
-            healthCacheRepository.getRecordsInRange(RecordTypeCode.SLEEP_SESSION, queryStart, queryEnd)
+            healthCacheRepository.getOverlappingRecords(RecordTypeCode.SLEEP_SESSION, queryStart, queryEnd)
         }.getOrDefault(emptyList())
 
-        val sessionsByEndDate = allRows.groupBy { toLocalDate(it.endTimeEpochMs) }
-        val mainRow = sessionsByEndDate[targetDate]?.maxByOrNull { it.endTimeEpochMs - it.startTimeEpochMs }
-        val resolvedRow = mainRow ?: if (safeOffset == 0) allRows.maxByOrNull { it.endTimeEpochMs } else null
+        // Decode once per row to avoid repeated JSON deserialization.
+        val decodedById = allRows.associate { it.recordId to decode(SleepSessionPayload.serializer(), it.payloadJson) }
+        val statsById = allRows.associate { it.recordId to computeSleepStats(it, decodedById[it.recordId]) }
+
+        // Deduplicate by end date choosing the single longest session (avoids multi-app 2x sleep duration).
+        val primaryByDate = allRows.groupBy { toLocalDate(it.endTimeEpochMs) }
+            .mapValuesNotNull { (_, list) -> list.maxByOrNull { it.endTimeEpochMs - it.startTimeEpochMs } }
+
+        val mainRow = primaryByDate[targetDate]
+        val resolvedRow = mainRow ?: if (safeOffset == 0) primaryByDate.values.maxByOrNull { it.endTimeEpochMs } else null
         val isFallback = mainRow == null && resolvedRow != null
 
-        val last30Durations = sessionsByEndDate.entries.filter { !it.key.isAfter(targetDate) && !it.key.isBefore(targetDate.minusDays(29)) }
-            .map { (_, list) ->
-                val r = list.maxByOrNull { it.endTimeEpochMs - it.startTimeEpochMs }!!
-                computeSleepStats(r)
-            }
-        val avg30Min = last30Durations.takeIf { it.isNotEmpty() }?.map { it.asleepMin }?.average()?.roundToInt()
-        val avg30Eff = last30Durations.takeIf { it.isNotEmpty() }?.map { it.efficiencyPct }?.average()?.roundToInt()
+        val last30Stats = primaryByDate.entries
+            .filter { !it.key.isAfter(targetDate) && !it.key.isBefore(targetDate.minusDays(29)) }
+            .mapNotNull { (_, r) -> statsById[r.recordId] }
+        val avg30Min = last30Stats.takeIf { it.isNotEmpty() }?.map { it.asleepMin }?.average()?.roundToInt()
+        val avg30Eff = last30Stats.takeIf { it.isNotEmpty() }?.map { it.efficiencyPct }?.average()?.roundToInt()
 
-        val weeklySpanStart = if (range == TimeRangePreset.WEEK) targetDate.minusDays(6) else targetDate.minusDays(range.daySpan - 1)
-        val weeklyBars = generateSequence(weeklySpanStart) { d -> if (d < targetDate) d.plusDays(1) else null }.toList().map { d ->
-            val r = sessionsByEndDate[d]?.maxByOrNull { it.endTimeEpochMs - it.startTimeEpochMs }
-            val min = r?.let { computeSleepStats(it).asleepMin.toDouble() }
-            SeriesPoint(
-                epochMs = d.atStartOfDay(zoneId).toInstant().toEpochMilli(),
-                axisLabel = if (range == TimeRangePreset.WEEK) d.format(dayLetterFormatter) else d.dayOfMonth.toString(),
-                fullDateLabel = dateLabel(d, today),
-                value = min?.div(60.0),
-                isToday = d == today,
-                inRange = min != null && min in 420.0..540.0,
-            )
+        val barSpanStart = targetDate.minusDays((if (range == TimeRangePreset.WEEK) 6L else range.daySpan - 1L))
+        val weeklyBars = if (range == TimeRangePreset.YEAR) {
+            (0..11).map { mIdx ->
+                val monthDate = targetDate.withDayOfMonth(1).minusMonths((11 - mIdx).toLong())
+                val mins = primaryByDate.entries
+                    .filter { it.key.year == monthDate.year && it.key.month == monthDate.month }
+                    .mapNotNull { statsById[it.value.recordId]?.asleepMin?.toDouble() }
+                val avgHours = mins.takeIf { it.isNotEmpty() }?.average()?.div(60.0)
+                SeriesPoint(
+                    epochMs = monthDate.atStartOfDay(zoneId).toInstant().toEpochMilli(),
+                    axisLabel = monthDate.format(monthFormatter),
+                    fullDateLabel = monthDate.format(monthYearFormatter),
+                    value = avgHours,
+                    isToday = monthDate.year == today.year && monthDate.month == today.month,
+                    inRange = avgHours != null && avgHours in 7.0..9.0,
+                )
+            }
+        } else {
+            generateSequence(barSpanStart) { d -> if (d < targetDate) d.plusDays(1) else null }.toList().map { d ->
+                val r = primaryByDate[d]
+                val min = r?.let { statsById[it.recordId]?.asleepMin?.toDouble() }
+                SeriesPoint(
+                    epochMs = d.atStartOfDay(zoneId).toInstant().toEpochMilli(),
+                    axisLabel = if (range == TimeRangePreset.WEEK) d.format(dayLetterFormatter) else d.dayOfMonth.toString(),
+                    fullDateLabel = dateLabel(d, today),
+                    value = min?.div(60.0),
+                    isToday = d == today,
+                    inRange = min != null && min in 420.0..540.0,
+                )
+            }
         }
 
         if (resolvedRow == null) {
@@ -418,8 +475,8 @@ class TimeSeriesLoader(
                 canAdvanceNext = safeOffset < 0,
             )
         }
-        val payload = decode(SleepSessionPayload.serializer(), resolvedRow.payloadJson)
-        val stats = computeSleepStats(resolvedRow)
+        val payload = decodedById[resolvedRow.recordId]
+        val stats = statsById[resolvedRow.recordId]!!
         val blocks = payload?.stages
             .orEmpty()
             .sortedBy { it.startTimeEpochMs }
@@ -448,7 +505,7 @@ class TimeSeriesLoader(
     }
 
     suspend fun loadExercisePeriod(
-        range: TimeRangePreset, // WEEK or MONTH
+        range: TimeRangePreset,
         periodOffset: Int = 0,
     ): ExercisePeriodData {
         val perms = permissionMap()
@@ -482,14 +539,24 @@ class TimeSeriesLoader(
         }.getOrDefault(emptyList()).sortedByDescending { it.startTimeEpochMs }
         val activeDays = sessionRows.map { toLocalDate(it.startTimeEpochMs) }.toSet()
 
-        val distRows = if (isGranted(perms, RecordTypeCode.DISTANCE)) {
-            runCatching { healthCacheRepository.getRecordsInRange(RecordTypeCode.DISTANCE, queryStart, queryEnd) }.getOrDefault(emptyList())
+        // Decode distance/kcal once and fetch HR minutes in ONE batched query (no N+1).
+        val distEntries = if (isGranted(perms, RecordTypeCode.DISTANCE)) {
+            runCatching { healthCacheRepository.getOverlappingRecords(RecordTypeCode.DISTANCE, queryStart, queryEnd) }
+                .getOrDefault(emptyList())
+                .mapNotNull { r -> decode(DistancePayload.serializer(), r.payloadJson)?.meters?.let { Triple(r, it, r.dataOriginPackage) } }
         } else emptyList()
-        val kcalRows = if (isGranted(perms, RecordTypeCode.ACTIVE_CALORIES_BURNED)) {
-            runCatching { healthCacheRepository.getRecordsInRange(RecordTypeCode.ACTIVE_CALORIES_BURNED, queryStart, queryEnd) }.getOrDefault(emptyList())
+        val kcalEntries = if (isGranted(perms, RecordTypeCode.ACTIVE_CALORIES_BURNED)) {
+            runCatching { healthCacheRepository.getOverlappingRecords(RecordTypeCode.ACTIVE_CALORIES_BURNED, queryStart, queryEnd) }
+                .getOrDefault(emptyList())
+                .mapNotNull { r -> decode(EnergyPayload.serializer(), r.payloadJson)?.kilocalories?.let { Triple(r, it, r.dataOriginPackage) } }
         } else emptyList()
-        val totalDistKm = distRows.sumOf { decode(DistancePayload.serializer(), it.payloadJson)?.meters ?: 0.0 } / 1000.0
-        val totalKcal = kcalRows.sumOf { decode(EnergyPayload.serializer(), it.payloadJson)?.kilocalories ?: 0.0 }.roundToInt()
+        val hrMinutes = if (isGranted(perms, RecordTypeCode.HEART_RATE)) {
+            collapseHeartRateMinutes(
+                runCatching {
+                    healthCacheRepository.getHeartRateMinutes(queryStart / 60_000L, queryEnd / 60_000L)
+                }.getOrDefault(emptyList()),
+            )
+        } else emptyList()
 
         val weekEnd = if (effectiveRange == TimeRangePreset.WEEK) endDate else minOf(endDate, today)
         val dayPills = (6 downTo 0).map { offset ->
@@ -508,18 +575,13 @@ class TimeSeriesLoader(
             val durMin = (durMs / 60_000L).toInt()
             val d = toLocalDate(row.startTimeEpochMs)
             val srpe = p.rateOfPerceivedExertion?.takeIf { it in 0f..10f }?.let { (durMin * it).roundToInt() }
-            val sessionDistKm = distRows.filter { it.startTimeEpochMs >= row.startTimeEpochMs && it.endTimeEpochMs <= row.endTimeEpochMs }
-                .sumOf { decode(DistancePayload.serializer(), it.payloadJson)?.meters ?: 0.0 }
-                .takeIf { it > 0.0 }?.div(1000.0)
-            val sessionKcal = kcalRows.filter { it.startTimeEpochMs >= row.startTimeEpochMs && it.endTimeEpochMs <= row.endTimeEpochMs }
-                .sumOf { decode(EnergyPayload.serializer(), it.payloadJson)?.kilocalories ?: 0.0 }
-                .roundToInt().takeIf { it > 0 }
-            val hrAvg = if (isGranted(perms, RecordTypeCode.HEART_RATE)) {
-                runCatching {
-                    healthCacheRepository.getHeartRateMinutes(row.startTimeEpochMs / 60_000L, row.endTimeEpochMs / 60_000L)
-                        .takeIf { it.isNotEmpty() }?.map { it.avgBpm }?.average()?.roundToInt()
-                }.getOrNull()
-            } else null
+            // Clip overlapping records to session bounds & dedupe by primary origin (prefer session's origin).
+            val sessionDistKm = clippedSingleOriginSum(distEntries, row.startTimeEpochMs, row.endTimeEpochMs, row.dataOriginPackage)
+                ?.takeIf { it > 0.0 }?.div(1000.0)
+            val sessionKcal = clippedSingleOriginSum(kcalEntries, row.startTimeEpochMs, row.endTimeEpochMs, row.dataOriginPackage)
+                ?.roundToInt()?.takeIf { it > 0 }
+            val hrAvg = hrMinutes.filter { it.epochMinute in (row.startTimeEpochMs / 60_000L)..(row.endTimeEpochMs / 60_000L) }
+                .takeIf { it.isNotEmpty() }?.map { it.avgBpm }?.average()?.roundToInt()
 
             ExerciseSessionCardData(
                 recordId = row.recordId,
@@ -537,6 +599,7 @@ class TimeSeriesLoader(
             )
         }
 
+        // Scope total distance & kcal strictly to the displayed tracked sessions (no double-counting).
         return ExercisePeriodData(
             range = effectiveRange,
             periodOffset = safeOffset,
@@ -545,8 +608,8 @@ class TimeSeriesLoader(
             totalDaysInPeriod = totalDays,
             totalSessionsCount = sessions.size,
             totalDurationMinutes = sessions.sumOf { it.durationMinutes },
-            totalDistanceKm = totalDistKm,
-            totalCaloriesKcal = totalKcal,
+            totalDistanceKm = sessions.sumOf { it.distanceKm ?: 0.0 },
+            totalCaloriesKcal = sessions.sumOf { it.caloriesKcal ?: 0 },
             dayPills = dayPills,
             sessions = sessions,
             hasPermission = true,
@@ -591,14 +654,39 @@ class TimeSeriesLoader(
         }
     }
 
-    private fun aggregateByLocalDate(kind: SeriesKind, rows: List<CachedRecordRow>): Map<LocalDate, Double> {
+    private suspend fun aggregateByLocalDate(
+        kind: SeriesKind,
+        rows: List<CachedRecordRow>,
+        startDate: LocalDate,
+        endDate: LocalDate,
+    ): Map<LocalDate, Double> {
+        val out = LinkedHashMap<LocalDate, Double>()
         val grouped = rows.groupBy { toLocalDate(it.startTimeEpochMs) }
-        return grouped.mapValuesNotNull { (_, list) ->
-            val vals = list.mapNotNull { extractValue(kind, it) }
-            if (vals.isEmpty()) null
-            else if (kind.isAdditive) vals.sum()
-            else vals.average()
+        val dates = generateSequence(startDate) { d -> if (d < endDate) d.plusDays(1) else null }.toList()
+        for (d in dates) {
+            // 1. Prefer Health Connect's official deduplicated aggregate_bucket first!
+            val aggVal = loadAggregateValueForDate(kind, d)
+            if (aggVal != null) {
+                out[d] = aggVal
+                continue
+            }
+            // 2. Fallback: deduplicate by single primary dataOriginPackage (never sum across apps!).
+            val dayRows = grouped[d].orEmpty()
+            if (dayRows.isEmpty()) continue
+            val byOrigin = dayRows.groupBy { it.dataOriginPackage }
+            val value = if (kind.isAdditive) {
+                byOrigin.values
+                    .map { list -> list.mapNotNull { extractValue(kind, it) }.sum() }
+                    .maxOrNull()
+            } else {
+                // Prefer the origin with the most readings for that day, then average its values.
+                val primaryRows = byOrigin.values.maxByOrNull { it.size }.orEmpty()
+                val vals = primaryRows.mapNotNull { extractValue(kind, it) }
+                vals.takeIf { it.isNotEmpty() }?.average()
+            }
+            if (value != null && value.isFinite()) out[d] = value
         }
+        return out
     }
 
     private fun extractValue(kind: SeriesKind, row: CachedRecordRow): Double? = when (kind) {
@@ -702,9 +790,8 @@ class TimeSeriesLoader(
         val efficiencyPct: Int,
     )
 
-    private fun computeSleepStats(row: CachedRecordRow): SleepStats {
+    private fun computeSleepStats(row: CachedRecordRow, payload: SleepSessionPayload?): SleepStats {
         val inBedMin = ((row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L) / 60_000L).toInt()
-        val payload = decode(SleepSessionPayload.serializer(), row.payloadJson)
         var awake = 0
         var rem = 0
         var light = 0
@@ -725,22 +812,23 @@ class TimeSeriesLoader(
         return SleepStats(inBedMin, asleep, awake, rem, light, deep, eff)
     }
 
-    private fun resolveHrMax(profile: LocalUserProfile): Pair<Int, String> {
-        profile.measuredHrMaxBpm?.takeIf { it in 120..230 }?.let { return it to "Measured HRmax" }
-        profile.ageYears?.takeIf { it in 10..100 }?.let {
-            return (208.0 - 0.7 * it).roundToInt() to "Tanaka (208 − 0.7 × age)"
+    private fun clippedSingleOriginSum(
+        entries: List<Triple<CachedRecordRow, Double, String>>,
+        windowStart: Long,
+        windowEnd: Long,
+        preferredOrigin: String,
+    ): Double? {
+        val overlapping = entries.mapNotNull { (row, rawVal, origin) ->
+            val overlapStart = maxOf(row.startTimeEpochMs, windowStart)
+            val overlapEnd = minOf(row.endTimeEpochMs, windowEnd)
+            if (overlapEnd <= overlapStart) return@mapNotNull null
+            val totalDur = (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(1L).toDouble()
+            val fraction = ((overlapEnd - overlapStart).toDouble() / totalDur).coerceIn(0.0, 1.0)
+            origin to (rawVal * fraction)
         }
-        return 190 to "Default estimate (set age in You)"
-    }
-
-    private fun zoneForBpm(bpm: Int, hrMax: Int): Int {
-        val pct = bpm.toDouble() / hrMax.coerceAtLeast(1)
-        return when {
-            pct >= 0.85 -> 3
-            pct >= 0.70 -> 2
-            pct >= 0.60 -> 1
-            else -> 0
-        }
+        if (overlapping.isEmpty()) return null
+        val byOrigin = overlapping.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+        return byOrigin[preferredOrigin] ?: byOrigin.values.maxOrNull()
     }
 
     private fun dateLabel(d: LocalDate, today: LocalDate): String = when (d) {
@@ -756,6 +844,62 @@ class TimeSeriesLoader(
         runCatching { RecordPayloadCodec.decode(serializer, raw) }.getOrNull()
 
     companion object {
+        fun aggregateKeyFor(kind: SeriesKind): AggregateMetricKey? = when (kind) {
+            SeriesKind.STEPS -> AggregateMetricKey.STEPS_COUNT
+            SeriesKind.DISTANCE -> AggregateMetricKey.DISTANCE_METERS
+            SeriesKind.ACTIVE_CALORIES -> AggregateMetricKey.ACTIVE_CALORIES_KCAL
+            SeriesKind.TOTAL_CALORIES -> AggregateMetricKey.TOTAL_CALORIES_KCAL
+            SeriesKind.FLOORS -> AggregateMetricKey.FLOORS_CLIMBED
+            SeriesKind.ELEVATION -> AggregateMetricKey.ELEVATION_GAINED_METERS
+            SeriesKind.HYDRATION -> AggregateMetricKey.HYDRATION_LITERS
+            SeriesKind.MINDFULNESS -> AggregateMetricKey.MINDFULNESS_DURATION_SECONDS
+            SeriesKind.RESTING_HR -> AggregateMetricKey.RESTING_HEART_RATE_AVG_BPM
+            else -> null
+        }
+
+        fun resolveHrMax(profile: LocalUserProfile): Pair<Int, String> {
+            profile.measuredHrMaxBpm?.takeIf { it in 120..230 }?.let { return it to "Measured HRmax" }
+            profile.ageYears?.takeIf { it in 10..100 }?.let {
+                return (208.0 - 0.7 * it).roundToInt() to "Tanaka (208 − 0.7 × age)"
+            }
+            return 190 to "Default estimate (set age in You)"
+        }
+
+        fun zoneForBpm(bpm: Int, hrMax: Int): Int {
+            val pct = bpm.toDouble() / hrMax.coerceAtLeast(1)
+            return when {
+                pct >= 0.85 -> 3
+                pct >= 0.70 -> 2
+                pct >= 0.60 -> 1
+                else -> 0
+            }
+        }
+
+        /**
+         * Collapses per-source `heart_rate_minutes` rows sharing the same `epochMinute` using
+         * sample-count-weighted averaging to prevent 2×+ zone inflation and zig-zag spikes.
+         */
+        fun collapseHeartRateMinutes(rows: List<CachedHeartRateMinute>): List<CachedHeartRateMinute> =
+            rows.groupBy { it.epochMinute }
+                .entries
+                .sortedBy { it.key }
+                .map { (minute, list) ->
+                    if (list.size == 1) {
+                        list.first()
+                    } else {
+                        val totalSamples = list.sumOf { it.sampleCount.coerceAtLeast(1) }
+                        val weightedAvg = list.sumOf { it.avgBpm * it.sampleCount.coerceAtLeast(1) } / totalSamples
+                        CachedHeartRateMinute(
+                            epochMinute = minute,
+                            dataOriginPackage = "merged",
+                            minBpm = list.minOf { it.minBpm },
+                            maxBpm = list.maxOf { it.maxBpm },
+                            avgBpm = weightedAvg,
+                            sampleCount = totalSamples,
+                        )
+                    }
+                }
+
         fun computePersonalRange(values: List<Double>): PersonalRange? {
             val clean = values.filter { it.isFinite() }.sorted()
             if (clean.size < 3) return null
@@ -778,19 +922,20 @@ class TimeSeriesLoader(
             }
         }
 
-        private fun exerciseTypeLabel(type: Int): String = when (type) {
-            56 -> "Run"
-            70 -> "Strength training"
-            79 -> "Walking"
-            8 -> "Cycling"
-            74 -> "Swimming"
-            83 -> "Yoga"
-            37 -> "Hiking"
+        fun exerciseTypeLabel(type: Int): String = when (type) {
             2 -> "Badminton"
             5 -> "Basketball"
-            10 -> "Elliptical"
+            8 -> "Cycling"
+            10 -> "Boot camp"
+            25 -> "Elliptical"
             29 -> "HIIT"
+            37 -> "Hiking"
             53 -> "Rowing"
+            56 -> "Run"
+            70 -> "Strength training"
+            74 -> "Swimming"
+            79 -> "Walking"
+            83 -> "Yoga"
             else -> "Workout"
         }
     }

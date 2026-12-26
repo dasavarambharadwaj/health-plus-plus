@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,8 +59,8 @@ fun MetricTrendDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val ct = LocalHealthChartTokens.current
-    var selectedRange by remember(kind) { mutableStateOf(kind.defaultRanges.first()) }
-    var periodOffset by remember(kind, selectedRange) { mutableIntStateOf(0) }
+    var selectedRange by rememberSaveable(kind) { mutableStateOf(kind.defaultRanges.first()) }
+    var periodOffset by rememberSaveable(kind, selectedRange) { mutableIntStateOf(0) }
     var selectedPointIdx by remember(kind, selectedRange, periodOffset) { mutableStateOf<Int?>(null) }
     var data by remember(kind) { mutableStateOf<MetricSeriesData?>(null) }
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }

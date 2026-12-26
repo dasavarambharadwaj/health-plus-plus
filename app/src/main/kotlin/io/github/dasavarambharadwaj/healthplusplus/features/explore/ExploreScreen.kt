@@ -65,6 +65,7 @@ fun ExploreScreen(
     onOpenHeartRate: () -> Unit = onOpenSleepRecovery,
     onOpenSleep: () -> Unit = onOpenSleepRecovery,
     onOpenSeries: (SeriesKind) -> Unit = {},
+    onOpenRichMetric: ((RecordTypeCode) -> Boolean)? = null,
 ) {
     val colors = LocalHealthColors.current
     val sheetState = rememberBottomSheetState(
@@ -137,7 +138,11 @@ fun ExploreScreen(
                 ) { category ->
                     CategorySection(
                         category = category,
-                        onSelectMetric = onSelectMetric,
+                        onSelectMetric = { type ->
+                            val handled = onOpenRichMetric?.invoke(type) == true
+                            if (!handled) onSelectMetric(type)
+                        },
+                        onOpenRawDetail = onSelectMetric,
                         onRequestPermissions = onRequestPermissions,
                         onOpenHealthConnectSettings = onOpenHealthConnectSettings,
                     )
@@ -246,6 +251,7 @@ private fun EmptyPermissionSnapshotCard(
 private fun CategorySection(
     category: ExploreCategoryUi,
     onSelectMetric: (RecordTypeCode) -> Unit,
+    onOpenRawDetail: (RecordTypeCode) -> Unit,
     onRequestPermissions: (Set<String>) -> Unit,
     onOpenHealthConnectSettings: () -> Unit,
 ) {
@@ -298,6 +304,7 @@ private fun CategorySection(
                     GrantedMetricRow(
                         metric = metric,
                         onClick = { onSelectMetric(metric.typeCode) },
+                        onOpenRaw = { onOpenRawDetail(metric.typeCode) },
                     )
                     if (index < category.grantedMetrics.lastIndex) {
                         Box(
@@ -337,6 +344,7 @@ private fun CategorySection(
 private fun GrantedMetricRow(
     metric: ExploreMetricRowUi,
     onClick: () -> Unit,
+    onOpenRaw: () -> Unit,
 ) {
     val colors = LocalHealthColors.current
     Column(
@@ -362,13 +370,29 @@ private fun GrantedMetricRow(
                     .weight(1f)
                     .padding(end = HealthSpacing.Space3),
             )
-            Text(
-                text = metric.valueText,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = if (metric.hasRecords) MaterialTheme.colorScheme.primary else colors.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = metric.valueText,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = if (metric.hasRecords) MaterialTheme.colorScheme.primary else colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (metric.hasRecords) {
+                    Text(
+                        text = "Raw",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                        color = colors.inkSecondary,
+                        modifier = Modifier
+                            .testTag("explore_raw_${metric.typeCode.name.lowercase()}")
+                            .clickable(role = Role.Button, onClick = onOpenRaw)
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                }
+            }
         }
 
         if (metric.hasRecords) {

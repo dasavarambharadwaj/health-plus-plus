@@ -16,6 +16,9 @@ interface UserSettingDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun replace(setting: UserSettingEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replaceAll(settings: List<UserSettingEntity>)
+
     @Query("SELECT * FROM user_settings WHERE setting_key = :key LIMIT 1")
     fun observeByKey(key: String): Flow<UserSettingEntity?>
 

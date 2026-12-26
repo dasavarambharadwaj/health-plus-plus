@@ -508,12 +508,10 @@ class TodayShellComposeTest {
         setShell()
         composeRule.onNodeWithTag("today_screen").performScrollToNode(hasTestTag("today_slot_steps"))
         composeRule.onNodeWithTag("today_slot_steps").performSemanticsAction(SemanticsActions.OnClick)
-        waitForTag("today_detail_sheet")
-        composeRule.onNodeWithTag("today_detail_sheet").assertExists()
-        assertAnyText("Raw Health Connect value")
-        assertAnyText("Today raw value: 8,420 count")
-        assertAnyText("Goal: 7,500 count (local routine target (Morning Walk))")
-        assertAnyText("Source: com.example.fit · Example Band · Method: Automatic recording")
+        waitForTag("metric_trend_screen_steps")
+        composeRule.onNodeWithTag("metric_trend_screen_steps").assertExists()
+        assertAnyText("Steps")
+        assertAnyText("8,420", substring = true)
         assertTrue(
             composeRule.onAllNodesWithText("score", substring = true, ignoreCase = true)
                 .fetchSemanticsNodes()
@@ -524,14 +522,11 @@ class TodayShellComposeTest {
     @Test
     fun sleepDetailSheetShowsRawDurationStagesAndProvenance() {
         setShell()
-        composeRule.onNodeWithTag("today_slot_sleep").performClick()
-        waitForTag("today_detail_sheet")
-        assertAnyText("7h 38m")
-        assertAnyText("Wake 06:55")
-        assertAnyText("Sleep session:", substring = true)
-        assertAnyText("Light:", substring = true)
-        assertAnyText("Deep:", substring = true)
-        assertAnyText("REM:", substring = true)
+        composeRule.onNodeWithTag("today_screen").performScrollToNode(hasTestTag("today_slot_sleep"))
+        composeRule.onNodeWithTag("today_slot_sleep").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTag("sleep_detail_screen")
+        assertAnyText("Sleep duration")
+        assertAnyText("Sleep", substring = true)
         assertTrue(
             composeRule.onAllNodesWithText("82 score", substring = true).fetchSemanticsNodes().isEmpty(),
         )

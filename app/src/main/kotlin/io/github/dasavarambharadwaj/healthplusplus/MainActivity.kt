@@ -9,15 +9,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.dasavarambharadwaj.healthplusplus.diagnostics.SyncDiagnosticsScreen
 import io.github.dasavarambharadwaj.healthplusplus.diagnostics.SyncDiagnosticsViewModel
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemeMode
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemePreference
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncReason
 import io.github.dasavarambharadwaj.healthplusplus.navigation.HealthDeepLink
@@ -86,6 +90,16 @@ class MainActivity : ComponentActivity() {
             val themePreference by container.appStateRepository
                 .observeThemePreference()
                 .collectAsStateWithLifecycle(initialValue = StoredThemePreference())
+            val isDark = when (themePreference.mode) {
+                StoredThemeMode.SYSTEM -> isSystemInDarkTheme()
+                StoredThemeMode.LIGHT -> false
+                StoredThemeMode.DARK, StoredThemeMode.AMOLED -> true
+            }
+            SideEffect {
+                val controller = WindowInsetsControllerCompat(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !isDark
+                controller.isAppearanceLightNavigationBars = !isDark
+            }
             HealthPlusPlusThemeFromPreference(preference = themePreference) {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 if (uiState.hasCompletedOnboarding) {

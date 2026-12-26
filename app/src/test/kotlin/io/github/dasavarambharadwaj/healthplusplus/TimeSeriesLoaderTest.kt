@@ -60,6 +60,18 @@ class TimeSeriesLoaderTest {
         assertTrue(r!!.low <= r.high)
     }
 
+    private fun grantedPerms(vararg types: RecordTypeCode) = FakePermissionStateRepository(
+        types.map {
+            PermissionSnapshot(
+                permissionName = it.permissionName,
+                permissionGroup = it.permissionArea,
+                state = HealthPermissionState.GRANTED,
+                isSpecialAccess = false,
+                updatedEpochMs = nowMs,
+            )
+        },
+    )
+
     @Test
     fun vitalsHubShowsNoDataTodayWhileKeepingPriorSixDaysSparkline() = runTest {
         val records = (1..6).map { daysAgo ->
@@ -73,7 +85,7 @@ class TimeSeriesLoaderTest {
         }
         val loader = TimeSeriesLoader(
             healthCacheRepository = FakeHealthCacheRepository(records),
-            permissionStateRepository = FakePermissionStateRepository(),
+            permissionStateRepository = grantedPerms(RecordTypeCode.RESPIRATORY_RATE),
             zoneId = zone,
             clockEpochMs = { nowMs },
         )
@@ -120,7 +132,7 @@ class TimeSeriesLoaderTest {
             CachedHeartRateMinute(baseMin + 1, "pkg", 130, 136, 133.0, 2),
             CachedHeartRateMinute(baseMin + 2, "pkg", 168, 174, 171.0, 2),
         )
-        val loader = TimeSeriesLoader(repo, FakePermissionStateRepository(), zone) { nowMs }
+        val loader = TimeSeriesLoader(repo, grantedPerms(RecordTypeCode.HEART_RATE), zone) { nowMs }
         val data = loader.loadHeartRateSeries(TimeRangePreset.DAY, 0, LocalUserProfile(ageYears = 30))
         assertEquals(3, data.daySamples.size)
         assertEquals(60, data.minBpm)
@@ -146,7 +158,7 @@ class TimeSeriesLoaderTest {
             endMs = endMs,
             json = RecordPayloadCodec.encode(SleepSessionPayload.serializer(), SleepSessionPayload(stages = stages)),
         )
-        val loader = TimeSeriesLoader(FakeHealthCacheRepository(listOf(rec)), FakePermissionStateRepository(), zone) { nowMs }
+        val loader = TimeSeriesLoader(FakeHealthCacheRepository(listOf(rec)), grantedPerms(RecordTypeCode.SLEEP_SESSION), zone) { nowMs }
         val sleep = loader.loadSleepData(TimeRangePreset.DAY, 0)
         assertTrue(sleep.hasStageDetails)
         assertEquals(30, sleep.awakeMinutes)
@@ -165,12 +177,27 @@ class TimeSeriesLoaderTest {
             row("ex-1", RecordTypeCode.EXERCISE_SESSION, s1Start, s1Start + 45 * 60_000L, RecordPayloadCodec.encode(ExerciseSessionPayload.serializer(), ExerciseSessionPayload(exerciseType = 56, title = "Morning Run"))),
             row("ex-2", RecordTypeCode.EXERCISE_SESSION, s2Start, s2Start + 60 * 60_000L, RecordPayloadCodec.encode(ExerciseSessionPayload.serializer(), ExerciseSessionPayload(exerciseType = 70, title = "Strength"))),
         )
-        val loader = TimeSeriesLoader(FakeHealthCacheRepository(records), FakePermissionStateRepository(), zone) { nowMs }
+        val loader = TimeSeriesLoader(FakeHealthCacheRepository(records), grantedPerms(RecordTypeCode.EXERCISE_SESSION), zone) { nowMs }
         val ex = loader.loadExercisePeriod(TimeRangePreset.WEEK, 0)
         assertEquals(2, ex.exerciseDaysCount)
         assertEquals(2, ex.totalSessionsCount)
         assertEquals(7, ex.dayPills.size)
         assertEquals(2, ex.dayPills.count { it.hasExercise })
         assertEquals(105, ex.totalDurationMinutes)
+    }
+
+    @Test
+    fun heartRateCollapseMergesDuplicateSourceRowsPerMinute() {
+        val merged = TimeSeriesLoader.collapseHeartRateMinutes(
+            listOf(
+                CachedHeartRateMinute(1000L, "watch", 70, 80, 74.0, 3),
+                CachedHeartRateMinute(1000L, "phone", 72, 84, 80.0, 1),
+                CachedHeartRateMinute(1001L, "watch", 68, 70, 69.0, 2),
+            ),
+        )
+        assertEquals(2, merged.size)
+        assertEquals(70, merged[0].minBpm)
+        assertEquals(84, merged[0].maxBpm)
+        assertEquals(75.5, merged[0].avgBpm, 0.01)
     }
 }

@@ -105,7 +105,7 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "♡",
-            badgeBg = Color(0xFF2D1924),
+            badgeBg = ct.zonePeak.copy(alpha = 0.16f),
             badgeTint = ct.zonePeak,
             title = "Heart rate",
             subtitle = "Intraday curve · Zones · Scrub",
@@ -114,7 +114,7 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "☾",
-            badgeBg = Color(0xFF231B33),
+            badgeBg = ct.sleepDeep.copy(alpha = 0.18f),
             badgeTint = ct.sleepDeep,
             title = "Sleep",
             subtitle = sleepValue,
@@ -123,7 +123,7 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "↗",
-            badgeBg = ct.exerciseTealTrack,
+            badgeBg = ct.exerciseTeal.copy(alpha = 0.16f),
             badgeTint = ct.exerciseTeal,
             title = "Exercise",
             subtitle = "Week & Month · Checkmarks · Routes",
@@ -132,7 +132,7 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "◌",
-            badgeBg = Color(0xFF142838),
+            badgeBg = ct.linkAccent.copy(alpha = 0.16f),
             badgeTint = ct.linkAccent,
             title = "Activity trends",
             subtitle = activityValue,

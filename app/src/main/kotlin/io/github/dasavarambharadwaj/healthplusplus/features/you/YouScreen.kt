@@ -108,10 +108,10 @@ fun YouScreen(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF1B3422)),
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("✓", color = Color(0xFF62D37D), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                            Text("✓", color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                         }
                         Column {
                             Text(
@@ -197,16 +197,38 @@ fun YouScreen(
                             checked = pref.useDynamicColor,
                             onCheckedChange = onSetDynamicColor,
                         )
-                        SettingSwitchRow(
-                            label = "AMOLED pure black (#000000)",
-                            checked = pref.mode == StoredThemeMode.AMOLED,
-                            onCheckedChange = { onSetThemeMode(if (it) StoredThemeMode.AMOLED else StoredThemeMode.DARK) },
-                        )
-                        SettingSwitchRow(
-                            label = "Light mode",
-                            checked = pref.mode == StoredThemeMode.LIGHT,
-                            onCheckedChange = { onSetThemeMode(if (it) StoredThemeMode.LIGHT else StoredThemeMode.DARK) },
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                StoredThemeMode.SYSTEM to "System",
+                                StoredThemeMode.LIGHT to "Light",
+                                StoredThemeMode.DARK to "Dark",
+                                StoredThemeMode.AMOLED to "AMOLED",
+                            ).forEach { (mode, label) ->
+                                val selected = pref.mode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("you_mode_${mode.name.lowercase()}")
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        )
+                                        .clickable(role = Role.Tab) { onSetThemeMode(mode) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -375,10 +397,11 @@ private fun ProgressRingCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
             Box(contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.size(64.dp)) {
                     val stroke = Stroke(width = 12f, cap = StrokeCap.Round)
-                    drawCircle(color = Color.White.copy(alpha = 0.12f), style = stroke)
+                    drawCircle(color = trackColor, style = stroke)
                     drawArc(
                         color = ringColor,
                         startAngle = -90f,

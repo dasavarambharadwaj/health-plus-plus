@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,9 +88,9 @@ fun WorkoutsOverviewScreen(
     dispatchers: DispatcherProvider? = null,
 ) {
     val ct = LocalHealthChartTokens.current
-    var selectedRange by remember { mutableStateOf(TimeRangePreset.WEEK) }
-    var periodOffset by remember(selectedRange) { mutableIntStateOf(0) }
-    var selectedFilter by remember { mutableIntStateOf(0) } // 0=Days, 1=Duration, 2=Distance, 3=Energy
+    var selectedRange by rememberSaveable { mutableStateOf(TimeRangePreset.WEEK) }
+    var periodOffset by rememberSaveable(selectedRange) { mutableIntStateOf(0) }
+    var selectedFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Days, 1=Duration, 2=Distance, 3=Energy
     var periodData by remember { mutableStateOf<ExercisePeriodData?>(null) }
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
 

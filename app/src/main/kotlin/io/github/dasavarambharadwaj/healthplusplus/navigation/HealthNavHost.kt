@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -27,11 +29,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +72,7 @@ import io.github.dasavarambharadwaj.healthplusplus.features.insights.InsightEval
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.observeLocalUserProfile
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.saveLocalUserProfile
+import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayMetricDataState
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayViewModel
 import io.github.dasavarambharadwaj.healthplusplus.features.today.WorkoutDetailScreen
@@ -82,6 +90,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseRout
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseSessionPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.PlannedExerciseSessionPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RecordPayloadCodec
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.client.HealthPermissionState
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -171,42 +180,56 @@ fun HealthNavHost(
     var trackFocusToken by remember { mutableIntStateOf(0) }
     val hostScope = rememberCoroutineScope()
 
-    LaunchedEffect(userProfile, isSyncing) {
+    val permSnapshots by remember(permissionStateRepository) {
+        permissionStateRepository.observeSnapshots()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var syncVersion by remember { mutableIntStateOf(0) }
+    LaunchedEffect(syncChangeNotifier) {
+        syncChangeNotifier?.changes?.collect { syncVersion += 1 }
+    }
+
+    LaunchedEffect(userProfile, isSyncing, permSnapshots, syncVersion) {
+        if (isSyncing) return@LaunchedEffect
         insightSnapshot = withContext(dispatchers.default) {
             runCatching { insightCoordinator.evaluate(userProfile) }.getOrNull()
         }
-        val loadedWorkouts = withContext(dispatchers.io) {
-            runCatching {
-                healthCacheRepository.getRecentRecords(RecordTypeCode.EXERCISE_SESSION, 25).mapNotNull { row ->
-                    val p = runCatching { RecordPayloadCodec.decode(ExerciseSessionPayload.serializer(), row.payloadJson) }.getOrNull()
-                        ?: return@mapNotNull null
-                    val durMs = (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L)
-                    val srpe = p.rateOfPerceivedExertion?.takeIf { it in 0f..10f }?.let { "sRPE ${((durMs / 60_000.0) * it).roundToInt()} AU" }
-                    WorkoutListItemUi(
-                        recordId = row.recordId,
-                        title = p.title?.takeIf(String::isNotBlank) ?: "Workout",
-                        subtitle = formatDateTime(row.startTimeEpochMs, zoneId),
-                        durationLabel = formatExerciseDuration(durMs),
-                        hasRoute = p.routeStatus == ExerciseRouteStatus.DATA && p.routePoints.size >= 2,
-                        srpeLabel = srpe,
-                    )
-                }
-            }.getOrDefault(emptyList())
-        }
-        val loadedPlanned = withContext(dispatchers.io) {
-            runCatching {
-                healthCacheRepository.getRecentRecords(RecordTypeCode.PLANNED_EXERCISE_SESSION, 10).mapNotNull { row ->
-                    val p = runCatching { RecordPayloadCodec.decode(PlannedExerciseSessionPayload.serializer(), row.payloadJson) }.getOrNull()
-                        ?: return@mapNotNull null
-                    PlannedWorkoutItemUi(
-                        recordId = row.recordId,
-                        title = p.title?.takeIf(String::isNotBlank) ?: "Planned workout",
-                        scheduleLabel = formatDateTime(row.startTimeEpochMs, zoneId),
-                        blockCount = p.blocks.size,
-                    )
-                }
-            }.getOrDefault(emptyList())
-        }
+        val permMap = permSnapshots.associate { it.permissionName to it.state }
+        val loadedWorkouts = if (permMap[RecordTypeCode.EXERCISE_SESSION.permissionName] == HealthPermissionState.GRANTED) {
+            withContext(dispatchers.io) {
+                runCatching {
+                    healthCacheRepository.getRecentRecords(RecordTypeCode.EXERCISE_SESSION, 25).mapNotNull { row ->
+                        val p = runCatching { RecordPayloadCodec.decode(ExerciseSessionPayload.serializer(), row.payloadJson) }.getOrNull()
+                            ?: return@mapNotNull null
+                        val durMs = (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L)
+                        val srpe = p.rateOfPerceivedExertion?.takeIf { it in 0f..10f }?.let { "sRPE ${((durMs / 60_000.0) * it).roundToInt()} AU" }
+                        WorkoutListItemUi(
+                            recordId = row.recordId,
+                            title = p.title?.takeIf(String::isNotBlank) ?: "Workout",
+                            subtitle = formatDateTime(row.startTimeEpochMs, zoneId),
+                            durationLabel = formatExerciseDuration(durMs),
+                            hasRoute = p.routeStatus == ExerciseRouteStatus.DATA && p.routePoints.size >= 2,
+                            srpeLabel = srpe,
+                        )
+                    }
+                }.getOrDefault(emptyList())
+            }
+        } else emptyList()
+        val loadedPlanned = if (permMap[RecordTypeCode.PLANNED_EXERCISE_SESSION.permissionName] == HealthPermissionState.GRANTED) {
+            withContext(dispatchers.io) {
+                runCatching {
+                    healthCacheRepository.getRecentRecords(RecordTypeCode.PLANNED_EXERCISE_SESSION, 10).mapNotNull { row ->
+                        val p = runCatching { RecordPayloadCodec.decode(PlannedExerciseSessionPayload.serializer(), row.payloadJson) }.getOrNull()
+                            ?: return@mapNotNull null
+                        PlannedWorkoutItemUi(
+                            recordId = row.recordId,
+                            title = p.title?.takeIf(String::isNotBlank) ?: "Planned workout",
+                            scheduleLabel = formatDateTime(row.startTimeEpochMs, zoneId),
+                            blockCount = p.blocks.size,
+                        )
+                    }
+                }.getOrDefault(emptyList())
+            }
+        } else emptyList()
         recentWorkouts = loadedWorkouts
         plannedWorkouts = loadedPlanned
     }
@@ -281,6 +304,21 @@ fun HealthNavHost(
                     onOpenWorkoutDetail = { recordId ->
                         navController.navigate(HealthRoutes.workout(recordId))
                     },
+                    onOpenMetricRoute = { metric ->
+                        if (metric.dataState == TodayMetricDataState.PERMISSION_DENIED ||
+                            metric.dataState == TodayMetricDataState.PERMISSION_UNAVAILABLE
+                        ) {
+                            false
+                        } else {
+                            val route = richRouteForRecordType(metric.definition.recordType)
+                            if (route != null) {
+                                navController.navigate(route)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    },
                     isRefreshing = isSyncing,
                     onRefresh = {
                         onRequestSync()
@@ -340,6 +378,15 @@ fun HealthNavHost(
                     onOpenHeartRate = { navController.navigate(HealthRoutes.EXPLORE_HEART_RATE) },
                     onOpenSleep = { navController.navigate(HealthRoutes.EXPLORE_SLEEP) },
                     onOpenSeries = { kind -> navController.navigate(HealthRoutes.metricTrend(kind.name)) },
+                    onOpenRichMetric = { type ->
+                        val route = richRouteForRecordType(type)
+                        if (route != null) {
+                            navController.navigate(route)
+                            true
+                        } else {
+                            false
+                        }
+                    },
                 )
             }
             composable(HealthRoutes.EXPLORE_VITALS) {
@@ -528,6 +575,7 @@ fun HealthNavHost(
                             permissionStateRepository = permissionStateRepository,
                             dispatchers = dispatchers,
                             zoneId = zoneId,
+                            userProfile = userProfile,
                         ),
                     )
                     val workoutState by workoutViewModel.uiState.collectAsStateWithLifecycle()
@@ -563,41 +611,128 @@ private fun BottomPillNav(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 8.dp, horizontal = 12.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HealthTab.entries.forEach { tab ->
                     val selected = selectedRoute == tab.route
-                    Box(
+                    val contentColor = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        colors.inkSecondary
+                    }
+                    Column(
                         modifier = Modifier
                             .testTag("bottom_tab_${tab.label.lowercase()}")
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable(role = Role.Tab) { onSelectTab(tab) }
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                )
+                                .padding(horizontal = 18.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = tabIcon(tab),
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                         Text(
                             text = tab.label,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                colors.inkSecondary
-                            },
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onBackground else colors.inkSecondary,
                         )
                     }
                 }
             }
         }
     }
+}
+
+private fun tabIcon(tab: HealthTab): ImageVector = when (tab) {
+    HealthTab.TODAY -> ImageVector.Builder(
+        name = "NavToday",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(3f, 10.5f)
+            lineTo(12f, 3f)
+            lineTo(21f, 10.5f)
+            moveTo(5.5f, 9.5f)
+            verticalLineTo(19f)
+            curveTo(5.5f, 20.1f, 6.4f, 21f, 7.5f, 21f)
+            horizontalLineTo(16.5f)
+            curveTo(17.6f, 21f, 18.5f, 20.1f, 18.5f, 19f)
+            verticalLineTo(9.5f)
+        }
+    }.build()
+
+    HealthTab.EXPLORE -> ImageVector.Builder(
+        name = "NavExplore",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            // Clean 4-tile grid icon
+            moveTo(4f, 4f); lineTo(10f, 4f); lineTo(10f, 10f); lineTo(4f, 10f); close()
+            moveTo(14f, 4f); lineTo(20f, 4f); lineTo(20f, 10f); lineTo(14f, 10f); close()
+            moveTo(4f, 14f); lineTo(10f, 14f); lineTo(10f, 20f); lineTo(4f, 20f); close()
+            moveTo(14f, 14f); lineTo(20f, 14f); lineTo(20f, 20f); lineTo(14f, 20f); close()
+        }
+    }.build()
+
+    HealthTab.YOU -> ImageVector.Builder(
+        name = "NavYou",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            // Head circle
+            moveTo(12f, 4.5f)
+            arcToRelative(3.5f, 3.5f, 0f, true, false, 0.01f, 0f)
+            close()
+            // Shoulders arc
+            moveTo(5f, 20f)
+            curveTo(5f, 15.8f, 8.1f, 13.5f, 12f, 13.5f)
+            curveTo(15.9f, 13.5f, 19f, 15.8f, 19f, 20f)
+        }
+    }.build()
 }
 
 @Composable

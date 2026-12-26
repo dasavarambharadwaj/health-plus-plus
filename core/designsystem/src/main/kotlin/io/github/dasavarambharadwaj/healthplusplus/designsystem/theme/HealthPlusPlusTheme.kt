@@ -148,11 +148,20 @@ fun HealthPlusPlusTheme(
     }
 
     val baseChartTokens = if (isDark) HealthChartTokens() else LightHealthChartTokens
-    val chartTokens = if (isAmoled) {
-        baseChartTokens.copy(canvas = HealthSeedPalettes.AmoledSurface)
-    } else {
-        baseChartTokens
-    }
+    val chartTokens = baseChartTokens.copy(
+        canvas = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
+        card = colorScheme.surfaceContainer,
+        cardSubtle = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.surfaceVariant,
+        pillSurface = colorScheme.surfaceContainerHigh,
+        pillSelectedBg = if (useDynamicColor || seed != HealthThemeSeed.OCEAN || !isDark) colorScheme.primary else baseChartTokens.pillSelectedBg,
+        pillSelectedInk = if (useDynamicColor || seed != HealthThemeSeed.OCEAN || !isDark) colorScheme.onPrimary else baseChartTokens.pillSelectedInk,
+        chipSelectedBg = colorScheme.primaryContainer,
+        chipSelectedInk = colorScheme.onPrimaryContainer,
+        linkAccent = colorScheme.primary,
+        textPrimary = colorScheme.onBackground,
+        textSecondary = colorScheme.onSurfaceVariant,
+        divider = colorScheme.outlineVariant,
+    )
 
     CompositionLocalProvider(
         LocalHealthColors provides extendedColors,

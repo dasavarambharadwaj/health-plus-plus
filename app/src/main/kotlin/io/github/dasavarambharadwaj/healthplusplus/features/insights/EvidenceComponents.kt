@@ -371,7 +371,7 @@ fun UrgentReferenceBanner(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF451817),
+        color = MaterialTheme.colorScheme.errorContainer,
         modifier = modifier
             .fillMaxWidth()
             .testTag("urgent_reference_banner"),
@@ -386,12 +386,12 @@ fun UrgentReferenceBanner(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
                 ),
-                color = Color(0xFFFFB4AB),
+                color = MaterialTheme.colorScheme.onErrorContainer,
             )
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = Color(0xFFFFDAD6),
+                color = MaterialTheme.colorScheme.onErrorContainer,
             )
         }
     }

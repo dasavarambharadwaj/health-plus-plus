@@ -133,8 +133,8 @@ class ExploreScreenComposeTest {
 
         // Tap Steps to open detail sheet with provenance rollup and limit=15 recent entries.
         composeRule.onNodeWithTag("explore_list")
-            .performScrollToNode(hasTestTag("explore_metric_steps"))
-        composeRule.onNodeWithTag("explore_metric_steps").performClick()
+            .performScrollToNode(hasTestTag("explore_raw_steps"))
+        composeRule.onNodeWithTag("explore_raw_steps", useUnmergedTree = true).performClick()
         waitForTag("explore_detail_sheet")
         composeRule.onNodeWithTag("explore_detail_entry_0").assertExists()
         composeRule.onNodeWithTag("explore_detail_entry_14").assertExists()
@@ -283,7 +283,7 @@ class ExploreScreenComposeTest {
         }
 
         // Open detail sheet, then revoke permission -> sheet must close and cached data vanish.
-        composeRule.onNodeWithTag("explore_metric_heart_rate").performClick()
+        composeRule.onNodeWithTag("explore_raw_heart_rate", useUnmergedTree = true).performClick()
         waitForTag("explore_detail_sheet")
 
         permRepo.snapshots.value = listOf(

@@ -162,6 +162,7 @@ fun TodayScreen(
     onBackToToday: () -> Unit = {},
     onOpenExplore: () -> Unit = {},
     onOpenSources: () -> Unit = {},
+    onOpenMetricRoute: ((TodayMetricValue) -> Boolean)? = null,
     trackFocusToken: Int = 0,
     onTrackFocusHandled: (Int) -> Unit = {},
 ) {
@@ -260,7 +261,10 @@ fun TodayScreen(
                         totalPages = totalPages,
                         metricsByKey = metricsByKey,
                         focusColors = focusColors,
-                        onMetricClick = { metric -> selectedMetricKey = metric.key },
+                        onMetricClick = { metric ->
+                            val handled = onOpenMetricRoute?.invoke(metric) == true
+                            if (!handled) selectedMetricKey = metric.key
+                        },
                     )
                     ReadOnlyQuickRow(
                         focusColors = focusColors,
@@ -869,9 +873,9 @@ private fun MetricIconBadge(
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (isIntensity && isAvailable) {
                 drawBurstShape(color = Color(0xFFFFE299))
-                drawMetricGlyph(metricKey, color = Color(0xFF3E2A00))
+                drawMetricGlyph(metricKey, color = Color(0xFF3E2A00), cutoutColor = bgColor)
             } else {
-                drawMetricGlyph(metricKey, color = fgColor)
+                drawMetricGlyph(metricKey, color = fgColor, cutoutColor = bgColor)
             }
         }
     }
@@ -895,7 +899,7 @@ private fun DrawScope.drawBurstShape(color: Color) {
     drawPath(path, color = color)
 }
 
-private fun DrawScope.drawMetricGlyph(metricKey: String, color: Color) {
+private fun DrawScope.drawMetricGlyph(metricKey: String, color: Color, cutoutColor: Color = Color(0xFF362056)) {
     val cx = size.width / 2f
     val cy = size.height / 2f
     val s = size.minDimension
@@ -908,7 +912,7 @@ private fun DrawScope.drawMetricGlyph(metricKey: String, color: Color) {
         TodayMetricCatalog.KEY_SLEEP -> {
             drawCircle(color = color, radius = s * 0.26f, center = Offset(cx, cy))
             drawCircle(
-                color = Color(0xFF362056),
+                color = cutoutColor,
                 radius = s * 0.22f,
                 center = Offset(cx + s * 0.11f, cy - s * 0.08f),
             )

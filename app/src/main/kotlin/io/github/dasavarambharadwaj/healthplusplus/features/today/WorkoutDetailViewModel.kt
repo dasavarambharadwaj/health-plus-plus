@@ -3,6 +3,8 @@ package io.github.dasavarambharadwaj.healthplusplus.features.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.CyclingPedalingCadencePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseRouteStatus
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseSessionPayload
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
@@ -98,6 +101,7 @@ class WorkoutDetailViewModel(
     private val permissionStateRepository: PermissionStateRepository,
     private val dispatchers: DispatcherProvider,
     private val zoneId: ZoneId = ZoneId.systemDefault(),
+    private val userProfile: LocalUserProfile = LocalUserProfile(),
 ) : ViewModel() {
 
     private val refreshTick = MutableStateFlow(0L)
@@ -105,13 +109,22 @@ class WorkoutDetailViewModel(
     val uiState: StateFlow<WorkoutDetailUiState> = _uiState.asStateFlow()
 
     init {
+        val relevantPermissions = setOf(
+            RecordTypeCode.EXERCISE_SESSION.permissionName,
+            RecordTypeCode.HEART_RATE.permissionName,
+            RecordTypeCode.POWER.permissionName,
+            RecordTypeCode.CYCLING_PEDALING_CADENCE.permissionName,
+            RecordTypeCode.STEPS_CADENCE.permissionName,
+        )
         viewModelScope.launch {
             combine(
                 refreshTick,
-                permissionStateRepository.observeSnapshots(),
+                permissionStateRepository.observeSnapshots().distinctUntilChanged { old, new ->
+                    old.filter { it.permissionName in relevantPermissions }.map { it.permissionName to it.state } ==
+                        new.filter { it.permissionName in relevantPermissions }.map { it.permissionName to it.state }
+                },
             ) { _, snapshots -> snapshots }
                 .collectLatest { snapshots ->
-                    _uiState.value = WorkoutDetailUiState.Loading
                     _uiState.value = withContext(dispatchers.io) {
                         loadRecord(snapshots)
                     }
@@ -149,10 +162,16 @@ class WorkoutDetailViewModel(
             return WorkoutDetailUiState.NotFound
         }
 
-        // Load optional correlated sensor series inside session window
-        val hrRows = runCatching {
-            healthCacheRepository.getRecordsInRange(RecordTypeCode.HEART_RATE, row.startTimeEpochMs, row.endTimeEpochMs)
-        }.getOrDefault(emptyList())
+        // Gate every correlated sensor read on its own GRANTED permission (INV-4).
+        val permMap = snapshots.associate { it.permissionName to it.state }
+        fun sensorAllowed(type: RecordTypeCode): Boolean =
+            permMap[type.permissionName] == HealthPermissionState.GRANTED || permMap.isEmpty()
+
+        val hrRows = if (sensorAllowed(RecordTypeCode.HEART_RATE)) {
+            runCatching {
+                healthCacheRepository.getRecordsInRange(RecordTypeCode.HEART_RATE, row.startTimeEpochMs, row.endTimeEpochMs)
+            }.getOrDefault(emptyList())
+        } else emptyList()
         val hrSamples = hrRows.flatMap { r ->
             runCatching { RecordPayloadCodec.decode(HeartRatePayload.serializer(), r.payloadJson).samples }
                 .getOrDefault(emptyList())
@@ -160,50 +179,44 @@ class WorkoutDetailViewModel(
         val hrSeriesBpm = hrSamples.map { it.beatsPerMinute.toDouble() }
         val hrZoneSummary = if (hrSamples.isNotEmpty()) {
             val avg = hrSamples.map { it.beatsPerMinute }.average().roundToInt()
-            var light = 0
-            var mod = 0
-            var vig = 0
-            var max = 0
-            // %HRmax fallback estimate using 186 bpm default when no user HRmax passed
-            val hrMax = 186.0
+            val (hrMax, hrMaxSource) = TimeSeriesLoader.resolveHrMax(userProfile)
+            val counts = IntArray(4)
             hrSamples.forEach { s ->
-                val pct = s.beatsPerMinute / hrMax
-                when {
-                    pct < 0.50 -> light++
-                    pct < 0.70 -> mod++
-                    pct <= 0.85 -> vig++
-                    else -> max++
-                }
+                counts[TimeSeriesLoader.zoneForBpm(s.beatsPerMinute.toInt(), hrMax)] += 1
             }
             val totalMin = ((row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(60_000L) / 60_000.0)
             val count = hrSamples.size.coerceAtLeast(1).toDouble()
             WorkoutHrZoneSummaryUi(
-                lightMin = ((light / count) * totalMin).roundToInt(),
-                moderateMin = ((mod / count) * totalMin).roundToInt(),
-                vigorousMin = ((vig / count) * totalMin).roundToInt(),
-                nearMaxMin = ((max / count) * totalMin).roundToInt(),
-                methodLabel = "%HRmax fallback",
+                lightMin = ((counts[0] / count) * totalMin).roundToInt(),
+                moderateMin = ((counts[1] / count) * totalMin).roundToInt(),
+                vigorousMin = ((counts[2] / count) * totalMin).roundToInt(),
+                nearMaxMin = ((counts[3] / count) * totalMin).roundToInt(),
+                methodLabel = hrMaxSource,
                 avgBpm = avg,
             )
         } else null
 
-        val powerRows = runCatching {
-            healthCacheRepository.getRecordsInRange(RecordTypeCode.POWER, row.startTimeEpochMs, row.endTimeEpochMs)
-        }.getOrDefault(emptyList())
+        val powerRows = if (sensorAllowed(RecordTypeCode.POWER)) {
+            runCatching {
+                healthCacheRepository.getRecordsInRange(RecordTypeCode.POWER, row.startTimeEpochMs, row.endTimeEpochMs)
+            }.getOrDefault(emptyList())
+        } else emptyList()
         val powerVals = powerRows.flatMap { r ->
             runCatching { RecordPayloadCodec.decode(PowerPayload.serializer(), r.payloadJson).samples.map { it.watts } }
                 .getOrDefault(emptyList())
         }
         val avgPower = powerVals.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 
-        val cycleCadRows = runCatching {
-            healthCacheRepository.getRecordsInRange(RecordTypeCode.CYCLING_PEDALING_CADENCE, row.startTimeEpochMs, row.endTimeEpochMs)
-        }.getOrDefault(emptyList())
+        val cycleCadRows = if (sensorAllowed(RecordTypeCode.CYCLING_PEDALING_CADENCE)) {
+            runCatching {
+                healthCacheRepository.getRecordsInRange(RecordTypeCode.CYCLING_PEDALING_CADENCE, row.startTimeEpochMs, row.endTimeEpochMs)
+            }.getOrDefault(emptyList())
+        } else emptyList()
         val cycleCad = cycleCadRows.flatMap { r ->
             runCatching { RecordPayloadCodec.decode(CyclingPedalingCadencePayload.serializer(), r.payloadJson).samples.map { it.revolutionsPerMinute } }
                 .getOrDefault(emptyList())
         }
-        val stepCadRows = if (cycleCad.isEmpty()) {
+        val stepCadRows = if (cycleCad.isEmpty() && sensorAllowed(RecordTypeCode.STEPS_CADENCE)) {
             runCatching {
                 healthCacheRepository.getRecordsInRange(RecordTypeCode.STEPS_CADENCE, row.startTimeEpochMs, row.endTimeEpochMs)
             }.getOrDefault(emptyList())
@@ -331,6 +344,7 @@ class WorkoutDetailViewModel(
             permissionStateRepository: PermissionStateRepository,
             dispatchers: DispatcherProvider,
             zoneId: ZoneId = ZoneId.systemDefault(),
+            userProfile: LocalUserProfile = LocalUserProfile(),
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -340,6 +354,7 @@ class WorkoutDetailViewModel(
                     permissionStateRepository = permissionStateRepository,
                     dispatchers = dispatchers,
                     zoneId = zoneId,
+                    userProfile = userProfile,
                 ) as T
         }
     }

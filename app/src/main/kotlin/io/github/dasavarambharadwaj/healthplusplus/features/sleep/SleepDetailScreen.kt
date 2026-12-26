@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,9 +64,9 @@ fun SleepDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val ct = LocalHealthChartTokens.current
-    var selectedRange by remember { mutableStateOf(TimeRangePreset.DAY) }
-    var periodOffset by remember(selectedRange) { mutableIntStateOf(0) }
-    var selectedChip by remember { mutableIntStateOf(0) } // 0=Timeline, 1=Benchmarks, 2=30-day avg
+    var selectedRange by rememberSaveable { mutableStateOf(TimeRangePreset.DAY) }
+    var periodOffset by rememberSaveable(selectedRange) { mutableIntStateOf(0) }
+    var selectedChip by rememberSaveable { mutableIntStateOf(0) } // 0=Timeline, 1=Benchmarks, 2=30-day avg
     var selectedBarIdx by remember { mutableStateOf<Int?>(null) }
     var data by remember { mutableStateOf<SleepNightData?>(null) }
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
