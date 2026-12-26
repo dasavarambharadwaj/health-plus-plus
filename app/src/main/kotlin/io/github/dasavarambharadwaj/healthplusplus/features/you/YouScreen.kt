@@ -43,6 +43,8 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRad
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.features.common.FriendlyLabels
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterMode
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemeMode
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemeSeed
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.BiologicalSex
@@ -79,6 +81,8 @@ fun YouScreen(
     onSetShowRoughEstimates: (Boolean) -> Unit = {},
     onAdjustWaistCm: (Double) -> Unit = {},
     onAdjustHuntActivityIndex: (Double) -> Unit = {},
+    sourceFilter: SourceFilterPreference = SourceFilterPreference(),
+    onSelectSourceFilter: (SourceFilterPreference) -> Unit = {},
 ) {
     val colors = LocalHealthColors.current
     val listState = rememberLazyListState()
@@ -425,10 +429,58 @@ fun YouScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "Connected sources",
+                            text = "Data sources & priority",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
+                        Text(
+                            text = if (sourceFilter.isSingleSourceActive) {
+                                "Showing data strictly from the selected source across the app."
+                            } else {
+                                "Combining all sources. Tap a source below to prioritize it when records conflict."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                SourceFilterMode.COMBINED_PRIORITY to "Combined (priority)",
+                                SourceFilterMode.SINGLE_SOURCE to "Single source",
+                            ).forEach { (mode, label) ->
+                                val selected = sourceFilter.mode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        )
+                                        .clickable(role = Role.Tab) {
+                                            val primary = sourceFilter.primaryPackage
+                                                ?: state.connectedSources.firstOrNull()
+                                            onSelectSourceFilter(
+                                                SourceFilterPreference(
+                                                    mode = if (primary == null) SourceFilterMode.COMBINED_PRIORITY else mode,
+                                                    primaryPackage = primary,
+                                                ),
+                                            )
+                                        }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                         if (state.connectedSources.isEmpty()) {
                             Text(
                                 text = "No synced source apps yet.",
@@ -440,18 +492,69 @@ fun YouScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                state.connectedSources.map(FriendlyLabels::appLabel).distinct().forEach { appName ->
+                                val distinctSources = state.connectedSources
+                                    .distinct()
+                                    .sortedBy { FriendlyLabels.appLabel(it).lowercase() }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .background(
+                                            if (sourceFilter.primaryPackage == null) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            },
+                                        )
+                                        .clickable(role = Role.Tab) {
+                                            onSelectSourceFilter(
+                                                SourceFilterPreference(
+                                                    mode = SourceFilterMode.COMBINED_PRIORITY,
+                                                    primaryPackage = null,
+                                                ),
+                                            )
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = if (sourceFilter.primaryPackage == null) "✓ Auto (best)" else "Auto (best)",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (sourceFilter.primaryPackage == null) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (sourceFilter.primaryPackage == null) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                }
+                                distinctSources.forEach { pkg ->
+                                    val isPrimary = sourceFilter.primaryPackage == pkg
+                                    val appName = FriendlyLabels.appLabel(pkg)
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(percent = 50))
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                            .background(
+                                                if (isPrimary) {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                                },
+                                            )
+                                            .clickable(role = Role.Tab) {
+                                                onSelectSourceFilter(
+                                                    sourceFilter.copy(primaryPackage = pkg),
+                                                )
+                                            }
                                             .padding(horizontal = 12.dp, vertical = 6.dp),
                                     ) {
                                         Text(
-                                            text = appName,
+                                            text = if (isPrimary) "✓ $appName" else appName,
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isPrimary) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
                                         )
                                     }
                                 }

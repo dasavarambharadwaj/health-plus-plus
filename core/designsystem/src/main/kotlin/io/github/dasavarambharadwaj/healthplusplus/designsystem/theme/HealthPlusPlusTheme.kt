@@ -146,36 +146,88 @@ fun HealthPlusPlusTheme(
         )
     }
 
-    // Derive Today's surfaces & pills from colorScheme so seed/dynamic/Light/Dark/AMOLED ALL apply!
+    // Derive ALL of Today's surfaces, tiles, and category accents from colorScheme so the
+    // selected theme (Purple/Sage/Ocean/Terracotta/Dynamic/AMOLED) governs the ENTIRE app —
+    // zero hardcoded green/teal/amber/purple/blue category overrides!
     val baseFocusColors = if (isDark) HealthFocusPalettes.Dark else HealthFocusPalettes.Light
-    val focusColors = remember(baseFocusColors, colorScheme, isAmoled) {
+    val focusColors = remember(baseFocusColors, colorScheme, isAmoled, isDark) {
+        val primary = colorScheme.primary
+        val primaryContainer = colorScheme.primaryContainer
+        val onPrimaryContainer = colorScheme.onPrimaryContainer
+        val secondary = colorScheme.secondary
+        val secondaryContainer = colorScheme.secondaryContainer
+        val surfaceContainer = colorScheme.surfaceContainer
+        val surfaceContainerHigh = colorScheme.surfaceContainerHigh
+        val tonalFill = if (isDark) primaryContainer else primaryContainer
+        val tonalTrack = if (isDark) surfaceContainerHigh else colorScheme.surfaceVariant
+        val tonalIconBg = primary.copy(alpha = if (isDark) 0.22f else 0.14f)
+        val uniformPalette = baseFocusColors.teal.copy(
+            fill = tonalFill,
+            track = tonalTrack,
+            bright = primary,
+            iconBg = tonalIconBg,
+        )
         baseFocusColors.copy(
             background = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
-            surface = colorScheme.surfaceContainer,
+            surface = surfaceContainer,
             surfaceEmpty = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.surfaceVariant,
-            surfaceHigh = colorScheme.surfaceContainerHigh,
-            editPillBg = colorScheme.primaryContainer,
-            editPillInk = colorScheme.onPrimaryContainer,
-            addBadgeBg = colorScheme.primary,
-            chipDarkBg = colorScheme.surfaceContainerHigh,
+            surfaceHigh = surfaceContainerHigh,
+            teal = uniformPalette,
+            amber = uniformPalette.copy(
+                fill = secondaryContainer,
+                bright = secondary,
+            ),
+            purple = uniformPalette,
+            blue = uniformPalette,
+            editPillBg = primaryContainer,
+            editPillInk = onPrimaryContainer,
+            addBadgeBg = primary,
+            chipDarkBg = surfaceContainerHigh,
             neutralIconBg = colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.08f),
+            greenIcon = primary,
+            blueIcon = primary,
+            labelOnFilled = onPrimaryContainer.copy(alpha = 0.78f),
+            valueOnFilled = onPrimaryContainer,
         )
     }
 
     val baseChartTokens = if (isDark) HealthChartTokens() else LightHealthChartTokens
-    val chartTokens = remember(baseChartTokens, colorScheme, isAmoled) {
+    val chartTokens = remember(baseChartTokens, colorScheme, isAmoled, isDark) {
+        val primary = colorScheme.primary
+        val primaryContainer = colorScheme.primaryContainer
+        val onPrimary = colorScheme.onPrimary
+        val onPrimaryContainer = colorScheme.onPrimaryContainer
+        val secondary = colorScheme.secondary
+        val surfaceVariant = colorScheme.surfaceVariant
+        val onSurfaceVariant = colorScheme.onSurfaceVariant
+        val bandTint = primary.copy(alpha = if (isDark) 0.18f else 0.14f)
         baseChartTokens.copy(
             canvas = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
             card = colorScheme.surfaceContainer,
-            cardSubtle = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.surfaceVariant,
+            cardSubtle = if (isAmoled) HealthSeedPalettes.AmoledSurface else surfaceVariant,
             pillSurface = colorScheme.surfaceContainerHigh,
-            pillSelectedBg = colorScheme.primary,
-            pillSelectedInk = colorScheme.onPrimary,
-            chipSelectedBg = colorScheme.primaryContainer,
-            chipSelectedInk = colorScheme.onPrimaryContainer,
-            linkAccent = colorScheme.primary,
+            pillSelectedBg = primary,
+            pillSelectedInk = onPrimary,
+            chipSelectedBg = primaryContainer,
+            chipSelectedInk = onPrimaryContainer,
+            linkAccent = primary,
+            inRangeGreen = primary,
+            inRangeBand = bandTint,
+            outOfRangeAmber = onSurfaceVariant,
+            exerciseTeal = primary,
+            exerciseTealTrack = bandTint,
+            sleepAwake = onSurfaceVariant.copy(alpha = 0.55f),
+            sleepRem = primary.copy(alpha = 0.60f),
+            sleepLight = primary.copy(alpha = 0.80f),
+            sleepDeep = primary,
+            sleepTrack = colorScheme.surfaceContainerHigh,
+            zoneLight = primary.copy(alpha = 0.42f),
+            zoneModerate = primary.copy(alpha = 0.62f),
+            zoneVigorous = primary.copy(alpha = 0.82f),
+            zonePeak = primary,
+            scrubLine = colorScheme.onBackground,
             textPrimary = colorScheme.onBackground,
-            textSecondary = colorScheme.onSurfaceVariant,
+            textSecondary = onSurfaceVariant,
             divider = colorScheme.outlineVariant,
         )
     }

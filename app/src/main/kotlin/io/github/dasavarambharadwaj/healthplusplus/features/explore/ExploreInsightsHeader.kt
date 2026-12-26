@@ -32,14 +32,17 @@ import androidx.compose.ui.unit.sp
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.DailyScoreItem
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.DailyScoresCalculator
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.payload
 import kotlin.math.roundToInt
 
 /**
- * Calm matte Google Health-style category hub (`E11.6`). Zero heavy gradients — flat `#1A1D1F`
- * rounded cards routing directly to `Vitals`, `Heart rate`, `Sleep`, `Exercise`, `Activity`,
- * and `Body & Clinical` (plus quick `D/W/M/3M/Y` trend links).
+ * Calm matte Google Health-style category hub (`E11.6`), 100% derived from the active theme.
+ * Shows computed on-device daily scores (Sleep Score, Readiness, Cardio Load) plus clean
+ * category cards routing directly to `Vitals`, `Heart rate`, `Sleep`, `Exercise`, `Activity`,
+ * and `Body & Clinical`.
  */
 @Composable
 fun ExploreLensStackHeader(
@@ -54,6 +57,11 @@ fun ExploreLensStackHeader(
     onOpenSeries: (SeriesKind) -> Unit = {},
 ) {
     val ct = LocalHealthChartTokens.current
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
+    val dailyScores = DailyScoresCalculator.compute(snapshot)
+
     val rhr = snapshot?.rhrBaseline?.payload?.latestBpm
     val hrv = snapshot?.hrvBaseline?.payload?.latestMs
     val sleepDur = snapshot?.sleepDuration?.payload?.durationMinutes
@@ -94,10 +102,30 @@ fun ExploreLensStackHeader(
             .testTag("explore_lens_stack"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompactScorePill(
+                item = dailyScores.sleepScore,
+                onClick = onOpenSleep,
+                modifier = Modifier.weight(1f),
+            )
+            CompactScorePill(
+                item = dailyScores.readinessScore,
+                onClick = onOpenSleepRecovery,
+                modifier = Modifier.weight(1f),
+            )
+            CompactScorePill(
+                item = dailyScores.cardioLoad,
+                onClick = onOpenWorkouts,
+                modifier = Modifier.weight(1f),
+            )
+        }
         ExploreCategoryCard(
             badge = "♥",
-            badgeBg = ct.inRangeBand,
-            badgeTint = ct.inRangeGreen,
+            badgeBg = primaryContainer,
+            badgeTint = onPrimaryContainer,
             title = "Vitals",
             subtitle = vitalsValue,
             onClick = onOpenVitals,
@@ -105,8 +133,8 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "♡",
-            badgeBg = ct.zonePeak.copy(alpha = 0.16f),
-            badgeTint = ct.zonePeak,
+            badgeBg = primaryContainer,
+            badgeTint = onPrimaryContainer,
             title = "Heart rate",
             subtitle = "Intraday curve · Zones · Scrub",
             onClick = onOpenHeartRate,
@@ -114,8 +142,8 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "☾",
-            badgeBg = ct.sleepDeep.copy(alpha = 0.18f),
-            badgeTint = ct.sleepDeep,
+            badgeBg = primaryContainer,
+            badgeTint = onPrimaryContainer,
             title = "Sleep",
             subtitle = sleepValue,
             onClick = onOpenSleep,
@@ -123,8 +151,8 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "↗",
-            badgeBg = ct.exerciseTeal.copy(alpha = 0.16f),
-            badgeTint = ct.exerciseTeal,
+            badgeBg = primaryContainer,
+            badgeTint = onPrimaryContainer,
             title = "Exercise",
             subtitle = "Week & Month · Checkmarks · Routes",
             onClick = onOpenWorkouts,
@@ -132,8 +160,8 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "◌",
-            badgeBg = ct.linkAccent.copy(alpha = 0.16f),
-            badgeTint = ct.linkAccent,
+            badgeBg = primaryContainer,
+            badgeTint = onPrimaryContainer,
             title = "Activity trends",
             subtitle = activityValue,
             onClick = { onOpenSeries(SeriesKind.STEPS) },
@@ -141,8 +169,8 @@ fun ExploreLensStackHeader(
         )
         ExploreCategoryCard(
             badge = "⊞",
-            badgeBg = ct.pillSurface,
-            badgeTint = ct.textPrimary,
+            badgeBg = primaryContainer,
+            badgeTint = onPrimaryContainer,
             title = "Body & clinical",
             subtitle = bodyValue,
             onClick = onOpenBodyClinical,
@@ -158,6 +186,64 @@ fun ExploreLensStackHeader(
             QuickTrendChip("VO₂ max", Modifier.weight(1f)) { onOpenSeries(SeriesKind.VO2_MAX) }
             QuickTrendChip("Weight", Modifier.weight(1f)) { onOpenSeries(SeriesKind.WEIGHT) }
             QuickTrendChip("Burn", Modifier.weight(1f)) { onOpenSeries(SeriesKind.ACTIVE_CALORIES) }
+        }
+        Text(
+            text = "Scores are computed on-device from your cached Health Connect signals.",
+            fontSize = 11.sp,
+            color = primary.copy(alpha = 0.72f),
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun CompactScorePill(
+    item: DailyScoreItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ct = LocalHealthChartTokens.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = ct.card,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = item.title,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = ct.textSecondary,
+                maxLines = 1,
+            )
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = item.scoreText,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = item.scaleLabel,
+                    fontSize = 10.sp,
+                    color = ct.textSecondary,
+                    modifier = Modifier.padding(bottom = 3.dp),
+                )
+            }
+            Text(
+                text = item.statusLabel,
+                fontSize = 10.5.sp,
+                color = ct.textSecondary,
+                maxLines = 1,
+            )
         }
     }
 }

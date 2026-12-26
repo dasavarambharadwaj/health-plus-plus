@@ -1,6 +1,9 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.insights
 
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.common.applySourceFilter
+import io.github.dasavarambharadwaj.healthplusplus.features.common.preferPrimaryRows
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ActivityIntensityPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BasalMetabolicRatePayload
@@ -122,7 +125,10 @@ class InsightEvaluationCoordinator(
     private val zoneId: ZoneId = ZoneId.systemDefault(),
     private val clockEpochMs: () -> Long = System::currentTimeMillis,
 ) {
-    suspend fun evaluate(profile: LocalUserProfile = LocalUserProfile()): Epic2InsightSnapshot {
+    suspend fun evaluate(
+        profile: LocalUserProfile = LocalUserProfile(),
+        sourceFilter: SourceFilterPreference = SourceFilterPreference(),
+    ): Epic2InsightSnapshot {
         val nowMs = clockEpochMs()
         val refDate = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         val start90Ms = refDate.minusDays(90).atStartOfDay(zoneId).toInstant().toEpochMilli()
@@ -138,7 +144,7 @@ class InsightEvaluationCoordinator(
             if (!granted(type)) return emptyList()
             return runCatching {
                 healthCacheRepository.getRecordsInRange(type, startMs, nowMs)
-            }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList()).applySourceFilter(sourceFilter)
         }
 
         // Activity (#1, #2, #4)
@@ -164,23 +170,34 @@ class InsightEvaluationCoordinator(
         val start35Date = refDate.minusDays(35)
         val stepRows = rows(RecordTypeCode.STEPS, start35Date.atStartOfDay(zoneId).toInstant().toEpochMilli())
         val stepRawGrouped = stepRows.groupBy { toLocalDate(it.startTimeEpochMs) }
-        val stepBucketsByDate = runCatching {
-            healthCacheRepository.getAggregateBucketsInRange(
-                AggregateMetricKey.STEPS_COUNT.storageKey,
-                start35Date.toString(),
-                refDate.toString(),
-            )
-        }.getOrDefault(emptyList()).associateBy { it.localDate }
+        val stepBucketsByDate = if (sourceFilter.isSingleSourceActive) {
+            emptyMap()
+        } else {
+            runCatching {
+                healthCacheRepository.getAggregateBucketsInRange(
+                    AggregateMetricKey.STEPS_COUNT.storageKey,
+                    start35Date.toString(),
+                    refDate.toString(),
+                )
+            }.getOrDefault(emptyList()).associateBy { it.localDate }
+        }
         val stepsByDate = mutableMapOf<LocalDate, Long>()
         for (offset in 35 downTo 0) {
             val d = refDate.minusDays(offset.toLong())
+            val dayRows = stepRawGrouped[d].orEmpty()
+            val primarySum = if (sourceFilter.isPriorityActive && dayRows.any { it.dataOriginPackage == sourceFilter.primaryPackage }) {
+                dayRows.filter { it.dataOriginPackage == sourceFilter.primaryPackage }
+                    .sumOf { decode(StepsPayload.serializer(), it.payloadJson)?.count ?: 0L }
+                    .takeIf { it > 0L }
+            } else null
             val bucketVal = stepBucketsByDate[d.toString()]
                 ?.let { decode(AggregateBucketPayload.serializer(), it.valueJson) }
                 ?.let { (it.longValue ?: it.doubleValue?.toLong()) }
-            val v = bucketVal ?: stepRawGrouped[d]
-                ?.groupBy { it.dataOriginPackage }
-                ?.values
-                ?.maxOfOrNull { list -> list.sumOf { decode(StepsPayload.serializer(), it.payloadJson)?.count ?: 0L } }
+            val v = primarySum ?: bucketVal ?: dayRows
+                .preferPrimaryRows(sourceFilter)
+                .groupBy { it.dataOriginPackage }
+                .values
+                .maxOfOrNull { list -> list.sumOf { decode(StepsPayload.serializer(), it.payloadJson)?.count ?: 0L } }
             if (v != null && v > 0L) stepsByDate[d] = v
         }
         val stepsDaily = if (stepsByDate.isNotEmpty()) {

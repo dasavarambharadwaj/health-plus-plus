@@ -57,6 +57,8 @@ fun MetricTrendDetailScreen(
     dispatchers: DispatcherProvider,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    sourceFilterKey: Any? = null,
+    sourceFilterContent: (@Composable () -> Unit)? = null,
 ) {
     val ct = LocalHealthChartTokens.current
     var selectedRange by rememberSaveable(kind) { mutableStateOf(kind.defaultRanges.first()) }
@@ -65,7 +67,7 @@ fun MetricTrendDetailScreen(
     var data by remember(kind) { mutableStateOf<MetricSeriesData?>(null) }
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
 
-    LaunchedEffect(kind, selectedRange, periodOffset) {
+    LaunchedEffect(kind, selectedRange, periodOffset, sourceFilterKey) {
         data = withContext(dispatchers.io) {
             runCatching { timeSeriesLoader.loadMetricSeries(kind, selectedRange, periodOffset) }.getOrNull()
         }
@@ -123,6 +125,12 @@ fun MetricTrendDetailScreen(
                         )
                     }
                     LearnMoreLink(onClick = { activeEvidence = disclosure })
+                }
+            }
+
+            if (sourceFilterContent != null) {
+                item(key = "td_source_filter") {
+                    sourceFilterContent()
                 }
             }
 

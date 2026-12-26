@@ -17,16 +17,17 @@ fun richRouteForRecordType(type: RecordTypeCode): String? = when (type) {
 
     RecordTypeCode.BLOOD_PRESSURE,
     RecordTypeCode.BLOOD_GLUCOSE,
-    RecordTypeCode.HEIGHT,
-    RecordTypeCode.MENSTRUATION_FLOW,
-    RecordTypeCode.MENSTRUATION_PERIOD,
-    RecordTypeCode.OVULATION_TEST,
-    RecordTypeCode.CERVICAL_MUCUS,
-    RecordTypeCode.BASAL_BODY_TEMPERATURE,
-    RecordTypeCode.INTERMENSTRUAL_BLEEDING,
-    RecordTypeCode.SEXUAL_ACTIVITY,
-    RecordTypeCode.NUTRITION,
     -> HealthRoutes.EXPLORE_BODY_CLINICAL
+
+    RecordTypeCode.NUTRITION -> HealthRoutes.metricTrend(SeriesKind.NUTRITION.name)
+    RecordTypeCode.HEIGHT -> HealthRoutes.metricTrend(SeriesKind.HEIGHT.name)
+    RecordTypeCode.BASAL_BODY_TEMPERATURE -> HealthRoutes.metricTrend(SeriesKind.BASAL_BODY_TEMP.name)
+    RecordTypeCode.STEPS_CADENCE -> HealthRoutes.metricTrend(SeriesKind.STEPS_CADENCE.name)
+    RecordTypeCode.ACTIVITY_INTENSITY -> HealthRoutes.metricTrend(SeriesKind.ACTIVITY_INTENSITY.name)
+    RecordTypeCode.SPEED -> HealthRoutes.metricTrend(SeriesKind.SPEED.name)
+    RecordTypeCode.POWER -> HealthRoutes.metricTrend(SeriesKind.POWER.name)
+    RecordTypeCode.CYCLING_PEDALING_CADENCE -> HealthRoutes.metricTrend(SeriesKind.CYCLING_CADENCE.name)
+    RecordTypeCode.WHEELCHAIR_PUSHES -> HealthRoutes.metricTrend(SeriesKind.WHEELCHAIR_PUSHES.name)
 
     RecordTypeCode.RESPIRATORY_RATE -> HealthRoutes.metricTrend(SeriesKind.RESPIRATORY_RATE.name)
     RecordTypeCode.OXYGEN_SATURATION -> HealthRoutes.metricTrend(SeriesKind.SPO2.name)

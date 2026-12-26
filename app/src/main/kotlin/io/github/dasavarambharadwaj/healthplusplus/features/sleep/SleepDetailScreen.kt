@@ -79,6 +79,8 @@ fun SleepDetailScreen(
     insightSnapshot: Epic2InsightSnapshot? = null,
     ruSatedCheckInRepository: RuSatedCheckInRepository? = null,
     clockEpochMs: () -> Long = System::currentTimeMillis,
+    sourceFilterKey: Any? = null,
+    sourceFilterContent: (@Composable () -> Unit)? = null,
 ) {
     val ct = LocalHealthChartTokens.current
     val scope = rememberCoroutineScope()
@@ -91,7 +93,7 @@ fun SleepDetailScreen(
     val todayIso = remember(zoneId) { LocalDate.now(zoneId).toString() }
     var checkIn by remember { mutableStateOf<RuSatedCheckIn?>(null) }
 
-    LaunchedEffect(selectedRange, periodOffset) {
+    LaunchedEffect(selectedRange, periodOffset, sourceFilterKey) {
         data = withContext(dispatchers.io) {
             runCatching { timeSeriesLoader.loadSleepData(selectedRange, periodOffset) }.getOrNull()
         }
@@ -139,6 +141,12 @@ fun SleepDetailScreen(
                         Text("←", fontSize = 20.sp, color = ct.textPrimary)
                     }
                     Text("Sleep", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
+                }
+            }
+
+            if (sourceFilterContent != null) {
+                item(key = "sl_source_filter") {
+                    sourceFilterContent()
                 }
             }
 

@@ -1,12 +1,18 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.charts
 
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.common.applySourceFilter
+import io.github.dasavarambharadwaj.healthplusplus.features.common.preferPrimaryRows
+import io.github.dasavarambharadwaj.healthplusplus.features.common.resolveHrMinutes
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ActivityIntensityPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BasalMetabolicRatePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BloodGlucosePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BloodPressurePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BodyFatPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.BodyTemperaturePayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.CyclingPedalingCadencePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.DistancePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ElevationGainedPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.EnergyPayload
@@ -14,17 +20,23 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseRout
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseSessionPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.FloorsClimbedPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HeartRateVariabilityPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HeightPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HydrationPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.MassPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.NutritionPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.OxygenSaturationPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.PowerPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RecordPayloadCodec
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RespiratoryRatePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RestingHeartRatePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.SkinTemperaturePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.SleepSessionPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.SpeedPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.StepsCadencePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.StepsPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.Vo2MaxPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.WeightPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.WheelchairPushesPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.client.HealthPermissionState
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedHeartRateMinute
@@ -75,6 +87,17 @@ class TimeSeriesLoader(
     private val cache = object : LinkedHashMap<String, Any>(MAX_CACHE_ENTRIES, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?): Boolean =
             size > MAX_CACHE_ENTRIES
+    }
+
+    @Volatile
+    var sourceFilter: SourceFilterPreference = SourceFilterPreference()
+        private set
+
+    fun updateSourceFilter(preference: SourceFilterPreference) {
+        if (sourceFilter != preference) {
+            sourceFilter = preference
+            invalidateCache()
+        }
     }
 
     fun invalidateCache() {
@@ -378,8 +401,12 @@ class TimeSeriesLoader(
         val rawMinutes = safeRepoRead(emptyList(), { hadError = true }) {
             healthCacheRepository.getHeartRateMinutes(queryStartMs / 60_000L, queryEndMs / 60_000L)
         }
-        // Collapse duplicate per-source rows into ONE entry per epochMinute (fixes 2x HR zone inflation & spikes).
-        val minutes = collapseHeartRateMinutes(rawMinutes)
+        // Apply source filter / priority conflict resolution, then collapse to ONE entry per epochMinute.
+        val minutes = if (sourceFilter.isSingleSourceActive || sourceFilter.isPriorityActive) {
+            rawMinutes.resolveHrMinutes(sourceFilter)
+        } else {
+            collapseHeartRateMinutes(rawMinutes)
+        }
 
         val daySamples = if (range == TimeRangePreset.DAY) {
             minutes.map { m ->
@@ -526,7 +553,7 @@ class TimeSeriesLoader(
         var hadError = false
         val allRows = safeRepoRead(emptyList(), { hadError = true }) {
             healthCacheRepository.getOverlappingRecords(RecordTypeCode.SLEEP_SESSION, queryStart, queryEnd)
-        }
+        }.applySourceFilter(sourceFilter)
 
         // Decode once per row to avoid repeated JSON deserialization.
         val decodedById = allRows.associate { it.recordId to decode(SleepSessionPayload.serializer(), it.payloadJson) }
@@ -689,26 +716,29 @@ class TimeSeriesLoader(
         var hadError = false
         val sessionRows = safeRepoRead(emptyList(), { hadError = true }) {
             healthCacheRepository.getRecordsInRange(RecordTypeCode.EXERCISE_SESSION, queryStart, queryEnd)
-        }.sortedByDescending { it.startTimeEpochMs }
+        }.applySourceFilter(sourceFilter).sortedByDescending { it.startTimeEpochMs }
         val activeDays = sessionRows.map { toLocalDate(it.startTimeEpochMs) }.toSet()
 
         // Decode distance/kcal once and fetch HR minutes in ONE batched query (no N+1).
         val distEntries = if (isGranted(perms, RecordTypeCode.DISTANCE)) {
             safeRepoRead(emptyList(), { hadError = true }) {
                 healthCacheRepository.getOverlappingRecords(RecordTypeCode.DISTANCE, queryStart, queryEnd)
-            }.mapNotNull { r -> decode(DistancePayload.serializer(), r.payloadJson)?.meters?.let { Triple(r, it, r.dataOriginPackage) } }
+            }.applySourceFilter(sourceFilter).mapNotNull { r -> decode(DistancePayload.serializer(), r.payloadJson)?.meters?.let { Triple(r, it, r.dataOriginPackage) } }
         } else emptyList()
         val kcalEntries = if (isGranted(perms, RecordTypeCode.ACTIVE_CALORIES_BURNED)) {
             safeRepoRead(emptyList(), { hadError = true }) {
                 healthCacheRepository.getOverlappingRecords(RecordTypeCode.ACTIVE_CALORIES_BURNED, queryStart, queryEnd)
-            }.mapNotNull { r -> decode(EnergyPayload.serializer(), r.payloadJson)?.kilocalories?.let { Triple(r, it, r.dataOriginPackage) } }
+            }.applySourceFilter(sourceFilter).mapNotNull { r -> decode(EnergyPayload.serializer(), r.payloadJson)?.kilocalories?.let { Triple(r, it, r.dataOriginPackage) } }
         } else emptyList()
         val hrMinutes = if (isGranted(perms, RecordTypeCode.HEART_RATE)) {
-            collapseHeartRateMinutes(
-                safeRepoRead(emptyList(), { hadError = true }) {
-                    healthCacheRepository.getHeartRateMinutes(queryStart / 60_000L, queryEnd / 60_000L)
-                },
-            )
+            val raw = safeRepoRead(emptyList(), { hadError = true }) {
+                healthCacheRepository.getHeartRateMinutes(queryStart / 60_000L, queryEnd / 60_000L)
+            }
+            if (sourceFilter.isSingleSourceActive || sourceFilter.isPriorityActive) {
+                raw.resolveHrMinutes(sourceFilter)
+            } else {
+                collapseHeartRateMinutes(raw)
+            }
         } else emptyList()
 
         val weekEnd = if (effectiveRange == TimeRangePreset.WEEK) endDate else minOf(endDate, today)
@@ -781,7 +811,7 @@ class TimeSeriesLoader(
         val start = now - days * 86_400_000L
         return runCatching {
             healthCacheRepository.getRecordsInRange(RecordTypeCode.BLOOD_PRESSURE, start, now)
-        }.getOrDefault(emptyList()).sortedBy { it.startTimeEpochMs }.mapNotNull { row ->
+        }.getOrDefault(emptyList()).applySourceFilter(sourceFilter).sortedBy { it.startTimeEpochMs }.mapNotNull { row ->
             val p = decode(BloodPressurePayload.serializer(), row.payloadJson) ?: return@mapNotNull null
             val d = toLocalDate(row.startTimeEpochMs)
             BloodPressurePoint(
@@ -801,7 +831,7 @@ class TimeSeriesLoader(
         val start = now - days * 86_400_000L
         return runCatching {
             healthCacheRepository.getRecordsInRange(RecordTypeCode.BLOOD_GLUCOSE, start, now)
-        }.getOrDefault(emptyList()).sortedBy { it.startTimeEpochMs }.mapNotNull { row ->
+        }.getOrDefault(emptyList()).applySourceFilter(sourceFilter).sortedBy { it.startTimeEpochMs }.mapNotNull { row ->
             val p = decode(BloodGlucosePayload.serializer(), row.payloadJson) ?: return@mapNotNull null
             GlucosePoint(
                 epochMs = row.startTimeEpochMs,
@@ -819,20 +849,36 @@ class TimeSeriesLoader(
         onError: () -> Unit,
     ): Map<LocalDate, Double> {
         val out = LinkedHashMap<LocalDate, Double>()
-        val grouped = rows.groupBy { toLocalDate(it.startTimeEpochMs) }
+        val activeFilter = sourceFilter
+        val filteredRows = rows.applySourceFilter(activeFilter)
+        val grouped = filteredRows.groupBy { toLocalDate(it.startTimeEpochMs) }
         val dates = generateSequence(startDate) { d -> if (d < endDate) d.plusDays(1) else null }.toList()
-        val aggValues = loadAggregateValuesInRange(kind, startDate, endDate, onError)
+        val aggValues = if (activeFilter.isSingleSourceActive) {
+            emptyMap()
+        } else {
+            loadAggregateValuesInRange(kind, startDate, endDate, onError)
+        }
         for (d in dates) {
-            // 1. Prefer Health Connect's official deduplicated aggregate_bucket first!
+            val dayRows = grouped[d].orEmpty()
+            // 0. When a primary source is chosen in COMBINED_PRIORITY mode, honor it first on conflicts!
+            if (activeFilter.isPriorityActive && dayRows.any { it.dataOriginPackage == activeFilter.primaryPackage }) {
+                val primaryRows = dayRows.filter { it.dataOriginPackage == activeFilter.primaryPackage }
+                val vals = primaryRows.mapNotNull { extractValue(kind, it) }
+                val v = if (kind.isAdditive) vals.sum() else vals.takeIf { it.isNotEmpty() }?.average()
+                if (v != null && v.isFinite()) {
+                    out[d] = v
+                    continue
+                }
+            }
+            // 1. Prefer Health Connect's official deduplicated aggregate_bucket next!
             val aggVal = aggValues[d]
             if (aggVal != null) {
                 out[d] = aggVal
                 continue
             }
             // 2. Fallback: deduplicate by single primary dataOriginPackage (never sum across apps!).
-            val dayRows = grouped[d].orEmpty()
             if (dayRows.isEmpty()) continue
-            val byOrigin = dayRows.groupBy { it.dataOriginPackage }
+            val byOrigin = dayRows.preferPrimaryRows(activeFilter).groupBy { it.dataOriginPackage }
             val value = if (kind.isAdditive) {
                 byOrigin.values
                     .map { list -> list.mapNotNull { extractValue(kind, it) }.sum() }
@@ -870,6 +916,18 @@ class TimeSeriesLoader(
         SeriesKind.BODY_TEMP -> decode(BodyTemperaturePayload.serializer(), row.payloadJson)?.celsius
         SeriesKind.HYDRATION -> decode(HydrationPayload.serializer(), row.payloadJson)?.liters
         SeriesKind.MINDFULNESS -> (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L) / 60_000.0
+        SeriesKind.NUTRITION -> decode(NutritionPayload.serializer(), row.payloadJson)?.energyKilocalories
+        SeriesKind.HEIGHT -> decode(HeightPayload.serializer(), row.payloadJson)?.meters?.times(100.0)
+        SeriesKind.STEPS_CADENCE -> decode(StepsCadencePayload.serializer(), row.payloadJson)?.samples?.takeIf { it.isNotEmpty() }?.map { it.rate }?.average()
+        SeriesKind.ACTIVITY_INTENSITY -> {
+            val ok = decode(ActivityIntensityPayload.serializer(), row.payloadJson) != null
+            if (ok) (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L) / 60_000.0 else null
+        }
+        SeriesKind.BASAL_BODY_TEMP -> decode(BodyTemperaturePayload.serializer(), row.payloadJson)?.celsius
+        SeriesKind.SPEED -> decode(SpeedPayload.serializer(), row.payloadJson)?.samples?.takeIf { it.isNotEmpty() }?.map { it.metersPerSecond }?.average()
+        SeriesKind.POWER -> decode(PowerPayload.serializer(), row.payloadJson)?.samples?.takeIf { it.isNotEmpty() }?.map { it.watts }?.average()
+        SeriesKind.CYCLING_CADENCE -> decode(CyclingPedalingCadencePayload.serializer(), row.payloadJson)?.samples?.takeIf { it.isNotEmpty() }?.map { it.revolutionsPerMinute }?.average()
+        SeriesKind.WHEELCHAIR_PUSHES -> decode(WheelchairPushesPayload.serializer(), row.payloadJson)?.count?.toDouble()
     }
 
     private fun buildBucketedPoints(

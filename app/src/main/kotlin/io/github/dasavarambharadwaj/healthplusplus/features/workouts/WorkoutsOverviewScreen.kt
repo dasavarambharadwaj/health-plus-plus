@@ -88,6 +88,8 @@ fun WorkoutsOverviewScreen(
     modifier: Modifier = Modifier,
     timeSeriesLoader: TimeSeriesLoader? = null,
     dispatchers: DispatcherProvider? = null,
+    sourceFilterKey: Any? = null,
+    sourceFilterContent: (@Composable () -> Unit)? = null,
 ) {
     val ct = LocalHealthChartTokens.current
     var selectedRange by rememberSaveable { mutableStateOf(TimeRangePreset.WEEK) }
@@ -97,7 +99,7 @@ fun WorkoutsOverviewScreen(
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
 
     if (timeSeriesLoader != null && dispatchers != null) {
-        LaunchedEffect(selectedRange, periodOffset) {
+        LaunchedEffect(selectedRange, periodOffset, sourceFilterKey) {
             periodData = withContext(dispatchers.io) {
                 runCatching { timeSeriesLoader.loadExercisePeriod(selectedRange, periodOffset) }.getOrNull()
             }
@@ -141,6 +143,12 @@ fun WorkoutsOverviewScreen(
                         Text("Exercise", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
                     }
                     LearnMoreLink(onClick = { activeEvidence = whoDisclosure })
+                }
+            }
+
+            if (sourceFilterContent != null) {
+                item(key = "wk_source_filter") {
+                    sourceFilterContent()
                 }
             }
 

@@ -60,6 +60,10 @@ import io.github.dasavarambharadwaj.healthplusplus.features.body.BodyClinicalScr
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.MetricTrendDetailScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterBar
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.common.observeSourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.common.saveSourceFilterPreference
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreRecordFormatter
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreViewModel
@@ -74,6 +78,7 @@ import io.github.dasavarambharadwaj.healthplusplus.features.insights.observeLoca
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.saveLocalUserProfile
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayMetricDataState
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayTrackKind
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayViewModel
 import io.github.dasavarambharadwaj.healthplusplus.features.today.WorkoutDetailScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.today.WorkoutDetailUiModel
@@ -163,6 +168,25 @@ fun HealthNavHost(
     val userProfile by remember(appStateRepository) {
         appStateRepository.observeLocalUserProfile()
     }.collectAsStateWithLifecycle(initialValue = LocalUserProfile())
+    val sourceFilter by remember(appStateRepository) {
+        appStateRepository.observeSourceFilterPreference()
+    }.collectAsStateWithLifecycle(initialValue = SourceFilterPreference())
+    var availableSources by remember { mutableStateOf<List<String>>(emptyList()) }
+    val onSelectSourceFilter: (SourceFilterPreference) -> Unit = { pref ->
+        timeSeriesLoader.updateSourceFilter(pref)
+        hostScope.launch {
+            appStateRepository.saveSourceFilterPreference(pref, clockEpochMs())
+        }
+    }
+    val sharedSourceFilterBar: (@Composable () -> Unit)? = if (availableSources.isNotEmpty()) {
+        {
+            SourceFilterBar(
+                availableSources = availableSources,
+                selected = sourceFilter,
+                onSelect = onSelectSourceFilter,
+            )
+        }
+    } else null
     val insightCoordinator = remember(healthCacheRepository, permissionStateRepository, zoneId, clockEpochMs) {
         InsightEvaluationCoordinator(
             healthCacheRepository = healthCacheRepository,
@@ -195,14 +219,23 @@ fun HealthNavHost(
     LaunchedEffect(syncChangeNotifier) {
         syncChangeNotifier?.changes?.collect { syncVersion += 1 }
     }
-    LaunchedEffect(timeSeriesLoader, syncVersion, permSignature) {
+    LaunchedEffect(timeSeriesLoader, syncVersion, permSignature, sourceFilter) {
+        timeSeriesLoader.updateSourceFilter(sourceFilter)
         timeSeriesLoader.invalidateCache()
+        availableSources = withContext(dispatchers.io) {
+            runCatching {
+                healthCacheRepository.getProvenanceSummaries()
+                    .map { it.dataOriginPackage }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+            }.getOrDefault(emptyList())
+        }
     }
     val insightCacheHolder = remember(insightCoordinator) {
         InsightCacheHolder()
     }
 
-    LaunchedEffect(userProfile, isSyncing, permSignature, syncVersion) {
+    LaunchedEffect(userProfile, isSyncing, permSignature, syncVersion, sourceFilter) {
         if (isSyncing) return@LaunchedEffect
         val coreProfile = CoreProfileKey(
             ageYears = userProfile.ageYears,
@@ -211,13 +244,13 @@ fun HealthNavHost(
             diabetesContext = userProfile.diabetesContext,
         )
         val localDate = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
-        val cacheKey = InsightCacheKey(syncVersion, permSignature, coreProfile, localDate)
+        val cacheKey = InsightCacheKey(syncVersion, permSignature, coreProfile, localDate, sourceFilter)
         val cachedBase = insightCacheHolder.baseSnapshot
         if (insightCacheHolder.key == cacheKey && cachedBase != null) {
             insightSnapshot = insightCoordinator.recomputeRoughEstimatesOnly(cachedBase, userProfile)
         } else {
             val evaluated = withContext(dispatchers.io) {
-                runCatching { insightCoordinator.evaluate(userProfile) }.getOrNull()
+                runCatching { insightCoordinator.evaluate(userProfile, sourceFilter) }.getOrNull()
             }
             if (evaluated != null) {
                 insightCacheHolder.key = cacheKey
@@ -354,6 +387,43 @@ fun HealthNavHost(
                             }
                         }
                     },
+                    onOpenTrackRow = { row ->
+                        when (row.kind) {
+                            TodayTrackKind.SLEEP -> navController.navigate(HealthRoutes.EXPLORE_SLEEP)
+                            TodayTrackKind.WORKOUT -> {
+                                if (!row.recordId.isNullOrBlank()) {
+                                    navController.navigate(HealthRoutes.workout(row.recordId))
+                                } else {
+                                    navController.navigate(HealthRoutes.EXPLORE_WORKOUTS)
+                                }
+                            }
+                            TodayTrackKind.PLANNED_WORKOUT -> navController.navigate(HealthRoutes.EXPLORE_WORKOUTS)
+                            TodayTrackKind.SUMMARY,
+                            TodayTrackKind.ROUTINE_TARGET,
+                            -> {
+                                val t = row.title.lowercase()
+                                val route = when {
+                                    "sleep" in t -> HealthRoutes.EXPLORE_SLEEP
+                                    "workout" in t || "exercise" in t || "run" in t || "walk" in t -> HealthRoutes.EXPLORE_WORKOUTS
+                                    "water" in t || "hydrat" in t -> HealthRoutes.metricTrend(SeriesKind.HYDRATION.name)
+                                    "weight" in t -> HealthRoutes.metricTrend(SeriesKind.WEIGHT.name)
+                                    "burn" in t || "calor" in t -> HealthRoutes.metricTrend(SeriesKind.ACTIVE_CALORIES.name)
+                                    "dist" in t -> HealthRoutes.metricTrend(SeriesKind.DISTANCE.name)
+                                    "heart" in t || "bpm" in t -> HealthRoutes.EXPLORE_HEART_RATE
+                                    "hrv" in t -> HealthRoutes.metricTrend(SeriesKind.HRV.name)
+                                    else -> HealthRoutes.metricTrend(SeriesKind.STEPS.name)
+                                }
+                                navController.navigate(route)
+                            }
+                        }
+                    },
+                    insightSnapshot = insightSnapshot,
+                    onOpenSleep = { navController.navigate(HealthRoutes.EXPLORE_SLEEP) },
+                    onOpenSleepRecovery = { navController.navigate(HealthRoutes.EXPLORE_SLEEP_RECOVERY) },
+                    onOpenWorkouts = { navController.navigate(HealthRoutes.EXPLORE_WORKOUTS) },
+                    availableSources = availableSources,
+                    sourceFilter = sourceFilter,
+                    onSelectSourceFilter = onSelectSourceFilter,
                     isRefreshing = isSyncing,
                     onRefresh = {
                         onRequestSync()
@@ -422,6 +492,9 @@ fun HealthNavHost(
                             false
                         }
                     },
+                    availableSources = availableSources,
+                    sourceFilter = sourceFilter,
+                    onSelectSourceFilter = onSelectSourceFilter,
                 )
             }
             composable(HealthRoutes.EXPLORE_VITALS) {
@@ -430,6 +503,8 @@ fun HealthNavHost(
                     dispatchers = dispatchers,
                     onOpenSeries = { kind -> navController.navigate(HealthRoutes.metricTrend(kind.name)) },
                     onBack = { navController.popBackStack() },
+                    sourceFilterKey = sourceFilter,
+                    sourceFilterContent = sharedSourceFilterBar,
                 )
             }
             composable(HealthRoutes.EXPLORE_HEART_RATE) {
@@ -439,6 +514,8 @@ fun HealthNavHost(
                     dispatchers = dispatchers,
                     onBack = { navController.popBackStack() },
                     zoneId = zoneId,
+                    sourceFilterKey = sourceFilter,
+                    sourceFilterContent = sharedSourceFilterBar,
                 )
             }
             composable(HealthRoutes.EXPLORE_SLEEP) {
@@ -450,6 +527,8 @@ fun HealthNavHost(
                     insightSnapshot = insightSnapshot,
                     ruSatedCheckInRepository = ruSatedCheckInRepository,
                     clockEpochMs = clockEpochMs,
+                    sourceFilterKey = sourceFilter,
+                    sourceFilterContent = sharedSourceFilterBar,
                 )
             }
             composable(
@@ -467,6 +546,8 @@ fun HealthNavHost(
                     timeSeriesLoader = timeSeriesLoader,
                     dispatchers = dispatchers,
                     onBack = { navController.popBackStack() },
+                    sourceFilterKey = sourceFilter,
+                    sourceFilterContent = sharedSourceFilterBar,
                 )
             }
             composable(HealthRoutes.EXPLORE_SLEEP_RECOVERY) {
@@ -484,6 +565,8 @@ fun HealthNavHost(
                     onOpenWorkout = { recordId -> navController.navigate(HealthRoutes.workout(recordId)) },
                     timeSeriesLoader = timeSeriesLoader,
                     dispatchers = dispatchers,
+                    sourceFilterKey = sourceFilter,
+                    sourceFilterContent = sharedSourceFilterBar,
                 )
             }
             composable(HealthRoutes.EXPLORE_BODY_CLINICAL) {
@@ -509,6 +592,8 @@ fun HealthNavHost(
                     timeSeriesLoader = timeSeriesLoader,
                     dispatchers = dispatchers,
                     onOpenSeries = { kind -> navController.navigate(HealthRoutes.metricTrend(kind.name)) },
+                    sourceFilterKey = sourceFilter,
+                    sourceFilterContent = sharedSourceFilterBar,
                 )
             }
             composable(HealthRoutes.YOU) {
@@ -579,6 +664,8 @@ fun HealthNavHost(
                     onSetShowRoughEstimates = youViewModel::setShowRoughEstimates,
                     onAdjustWaistCm = youViewModel::adjustWaistCm,
                     onAdjustHuntActivityIndex = youViewModel::adjustHuntActivityIndex,
+                    sourceFilter = sourceFilter,
+                    onSelectSourceFilter = onSelectSourceFilter,
                 )
             }
             composable(HealthRoutes.SYNC_DIAGNOSTICS) {
@@ -812,6 +899,7 @@ private data class InsightCacheKey(
     val permSignature: List<Pair<String, HealthPermissionState>>,
     val coreProfile: CoreProfileKey,
     val localDate: LocalDate,
+    val sourceFilter: SourceFilterPreference,
 )
 
 private class InsightCacheHolder {

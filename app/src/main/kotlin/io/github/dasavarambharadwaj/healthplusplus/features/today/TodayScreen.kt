@@ -95,6 +95,11 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpa
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.PeriodNavRow
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterBar
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.DailyScoreItem
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.DailyScoresCalculator
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -164,6 +169,14 @@ fun TodayScreen(
     onOpenExplore: () -> Unit = {},
     onOpenSources: () -> Unit = {},
     onOpenMetricRoute: ((TodayMetricValue) -> Boolean)? = null,
+    onOpenTrackRow: ((TodayTrackRow) -> Unit)? = null,
+    insightSnapshot: Epic2InsightSnapshot? = null,
+    onOpenSleep: () -> Unit = {},
+    onOpenSleepRecovery: () -> Unit = {},
+    onOpenWorkouts: () -> Unit = {},
+    availableSources: List<String> = emptyList(),
+    sourceFilter: SourceFilterPreference = SourceFilterPreference(),
+    onSelectSourceFilter: (SourceFilterPreference) -> Unit = {},
     trackFocusToken: Int = 0,
     onTrackFocusHandled: (Int) -> Unit = {},
 ) {
@@ -243,26 +256,23 @@ fun TodayScreen(
                         focusColors = focusColors,
                         onToggleEdit = onToggleEdit,
                     )
-                    PeriodNavRow(
-                        periodLabel = if (state.isViewingToday) "Today · ${state.dateLabel}" else state.dateLabel,
-                        canAdvanceNext = !state.isViewingToday,
-                        onPrev = {
-                            val prev = runCatching { java.time.LocalDate.parse(state.selectedDateIso).minusDays(1).toString() }.getOrNull()
-                            if (prev != null) onSelectDate(prev)
-                        },
-                        onNext = {
-                            val next = runCatching { java.time.LocalDate.parse(state.selectedDateIso).plusDays(1).toString() }.getOrNull()
-                            if (next != null) onSelectDate(next)
-                        },
-                        onReset = onBackToToday,
-                    )
-                    if (state.dateRibbon.isNotEmpty()) {
-                        DateRibbonStrip(
-                            items = state.dateRibbon,
-                            focusColors = focusColors,
-                            onSelectDate = onSelectDate,
+                    if (availableSources.isNotEmpty()) {
+                        SourceFilterBar(
+                            availableSources = availableSources,
+                            selected = sourceFilter,
+                            onSelect = onSelectSourceFilter,
                         )
                     }
+                    val dailyScores = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot) }
+                    TodayScoresStrip(
+                        sleepScore = dailyScores.sleepScore,
+                        readinessScore = dailyScores.readinessScore,
+                        cardioLoad = dailyScores.cardioLoad,
+                        focusColors = focusColors,
+                        onOpenSleep = onOpenSleep,
+                        onOpenReadiness = onOpenSleepRecovery,
+                        onOpenCardio = onOpenWorkouts,
+                    )
                     FixedFocusPager(
                         layout = layout,
                         totalPages = totalPages,
@@ -353,7 +363,13 @@ fun TodayScreen(
                                             isExpanded = expandedTrackRowId == row.id,
                                             focusColors = focusColors,
                                             onClick = {
-                                                expandedTrackRowId = if (expandedTrackRowId == row.id) null else row.id
+                                                if (onOpenTrackRow != null) {
+                                                    onOpenTrackRow(row)
+                                                } else if (row.canOpenWorkoutDetail && row.recordId != null) {
+                                                    onOpenWorkoutDetail(row.recordId)
+                                                } else {
+                                                    expandedTrackRowId = if (expandedTrackRowId == row.id) null else row.id
+                                                }
                                             },
                                             onOpenWorkoutDetail = { recordId ->
                                                 expandedTrackRowId = null
@@ -378,6 +394,108 @@ fun TodayScreen(
             shape = RoundedCornerShape(topStart = HealthRadii.Large, topEnd = HealthRadii.Large),
         ) {
             MetricDetailSheet(metric = selectedMetric)
+        }
+    }
+}
+
+@Composable
+private fun TodayScoresStrip(
+    sleepScore: DailyScoreItem,
+    readinessScore: DailyScoreItem,
+    cardioLoad: DailyScoreItem,
+    focusColors: HealthFocusColors,
+    onOpenSleep: () -> Unit,
+    onOpenReadiness: () -> Unit,
+    onOpenCardio: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("today_scores_strip"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ScoreCardTile(
+            item = sleepScore,
+            focusColors = focusColors,
+            onClick = onOpenSleep,
+            testTag = "today_score_sleep",
+            modifier = Modifier.weight(1f),
+        )
+        ScoreCardTile(
+            item = readinessScore,
+            focusColors = focusColors,
+            onClick = onOpenReadiness,
+            testTag = "today_score_readiness",
+            modifier = Modifier.weight(1f),
+        )
+        ScoreCardTile(
+            item = cardioLoad,
+            focusColors = focusColors,
+            onClick = onOpenCardio,
+            testTag = "today_score_cardio",
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ScoreCardTile(
+    item: DailyScoreItem,
+    focusColors: HealthFocusColors,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHealthColors.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(HealthRadii.Large))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(HealthRadii.Large),
+        color = focusColors.surface,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = colors.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = item.scoreText,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = item.scaleLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colors.inkSecondary,
+                    modifier = Modifier.padding(bottom = 3.dp),
+                )
+            }
+            Text(
+                text = item.statusLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                color = colors.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -877,10 +995,12 @@ private fun MetricIconBadge(
             .background(if (isIntensity && isAvailable) Color.Transparent else bgColor),
         contentAlignment = Alignment.Center,
     ) {
+        val burstFill = MaterialTheme.colorScheme.primary
+        val burstIcon = MaterialTheme.colorScheme.onPrimary
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (isIntensity && isAvailable) {
-                drawBurstShape(color = Color(0xFFFFE299))
-                drawMetricGlyph(metricKey, color = Color(0xFF3E2A00), cutoutColor = bgColor)
+                drawBurstShape(color = burstFill)
+                drawMetricGlyph(metricKey, color = burstIcon, cutoutColor = bgColor)
             } else {
                 drawMetricGlyph(metricKey, color = fgColor, cutoutColor = bgColor)
             }
@@ -906,7 +1026,7 @@ private fun DrawScope.drawBurstShape(color: Color) {
     drawPath(path, color = color)
 }
 
-private fun DrawScope.drawMetricGlyph(metricKey: String, color: Color, cutoutColor: Color = Color(0xFF362056)) {
+private fun DrawScope.drawMetricGlyph(metricKey: String, color: Color, cutoutColor: Color = Color.Transparent) {
     val cx = size.width / 2f
     val cy = size.height / 2f
     val s = size.minDimension

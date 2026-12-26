@@ -22,6 +22,7 @@ object FriendlyLabels {
             pkg == "com.xiaomi.wearable" || pkg == "com.huami.watch.hmwatchmanager" -> "Zepp / Mi Fitness"
             pkg == "com.polar.polarflow" -> "Polar Flow"
             pkg == "com.huawei.health" -> "Huawei Health"
+            pkg.startsWith("com.android.healthconnect") -> "Phone sensors"
             else -> {
                 val tail = pkg.substringAfterLast('.').replace('_', ' ')
                 if (tail.length >= 2) tail.replaceFirstChar { it.uppercase() } else "Connected app"

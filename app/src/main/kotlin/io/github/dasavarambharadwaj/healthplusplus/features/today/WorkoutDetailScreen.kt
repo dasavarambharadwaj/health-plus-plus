@@ -274,10 +274,10 @@ private fun WorkoutDetailContent(workout: WorkoutDetailUiModel) {
                                 .height(12.dp)
                                 .clip(RoundedCornerShape(percent = 50)),
                         ) {
-                            if (zones.lightMin > 0) Box(Modifier.weight(zones.lightMin.toFloat() / total).fillMaxHeight().background(colors.inkSecondary))
-                            if (zones.moderateMin > 0) Box(Modifier.weight(zones.moderateMin.toFloat() / total).fillMaxHeight().background(focus.teal.bright))
-                            if (zones.vigorousMin > 0) Box(Modifier.weight(zones.vigorousMin.toFloat() / total).fillMaxHeight().background(focus.amber.bright))
-                            if (zones.nearMaxMin > 0) Box(Modifier.weight(zones.nearMaxMin.toFloat() / total).fillMaxHeight().background(Color(0xFFFF8A80)))
+                            if (zones.lightMin > 0) Box(Modifier.weight(zones.lightMin.toFloat() / total).fillMaxHeight().background(colors.inkSecondary.copy(alpha = 0.45f)))
+                            if (zones.moderateMin > 0) Box(Modifier.weight(zones.moderateMin.toFloat() / total).fillMaxHeight().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.60f)))
+                            if (zones.vigorousMin > 0) Box(Modifier.weight(zones.vigorousMin.toFloat() / total).fillMaxHeight().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.80f)))
+                            if (zones.nearMaxMin > 0) Box(Modifier.weight(zones.nearMaxMin.toFloat() / total).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
                         }
                         Text(
                             text = "Light ${zones.lightMin}m · Mod ${zones.moderateMin}m · Vig ${zones.vigorousMin}m · Max ${zones.nearMaxMin}m",
@@ -285,7 +285,7 @@ private fun WorkoutDetailContent(workout: WorkoutDetailUiModel) {
                             color = colors.inkSecondary,
                         )
                         if (workout.hrSeriesBpm.size >= 2) {
-                            SparklineCanvas(values = workout.hrSeriesBpm, lineColor = focus.amber.bright)
+                            SparklineCanvas(values = workout.hrSeriesBpm, lineColor = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

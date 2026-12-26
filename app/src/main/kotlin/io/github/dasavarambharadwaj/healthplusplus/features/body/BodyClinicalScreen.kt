@@ -71,6 +71,8 @@ fun BodyClinicalScreen(
     timeSeriesLoader: TimeSeriesLoader? = null,
     dispatchers: DispatcherProvider? = null,
     onOpenSeries: (SeriesKind) -> Unit = {},
+    sourceFilterKey: Any? = null,
+    sourceFilterContent: (@Composable () -> Unit)? = null,
 ) {
     val ct = LocalHealthChartTokens.current
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
@@ -79,7 +81,7 @@ fun BodyClinicalScreen(
     var selectedGlucoseIdx by remember { mutableStateOf<Int?>(null) }
 
     if (timeSeriesLoader != null && dispatchers != null) {
-        LaunchedEffect(timeSeriesLoader) {
+        LaunchedEffect(timeSeriesLoader, sourceFilterKey) {
             bpPoints = withContext(dispatchers.io) {
                 runCatching { timeSeriesLoader.loadBloodPressurePoints(30) }.getOrDefault(emptyList())
             }
@@ -133,6 +135,12 @@ fun BodyClinicalScreen(
                         Text("←", fontSize = 20.sp, color = ct.textPrimary)
                     }
                     Text("Body & clinical", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
+                }
+            }
+
+            if (sourceFilterContent != null) {
+                item(key = "bc_source_filter") {
+                    sourceFilterContent()
                 }
             }
 

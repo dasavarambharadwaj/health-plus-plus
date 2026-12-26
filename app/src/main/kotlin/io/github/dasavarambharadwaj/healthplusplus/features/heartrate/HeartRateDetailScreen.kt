@@ -74,6 +74,8 @@ fun HeartRateDetailScreen(
     onBack: () -> Unit,
     zoneId: ZoneId = ZoneId.systemDefault(),
     modifier: Modifier = Modifier,
+    sourceFilterKey: Any? = null,
+    sourceFilterContent: (@Composable () -> Unit)? = null,
 ) {
     val ct = LocalHealthChartTokens.current
     var selectedRange by rememberSaveable { mutableStateOf(TimeRangePreset.DAY) }
@@ -83,7 +85,7 @@ fun HeartRateDetailScreen(
     var data by remember { mutableStateOf<HeartRatePeriodData?>(null) }
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
 
-    LaunchedEffect(selectedRange, periodOffset, profile) {
+    LaunchedEffect(selectedRange, periodOffset, profile, sourceFilterKey) {
         data = withContext(dispatchers.io) {
             runCatching { timeSeriesLoader.loadHeartRateSeries(selectedRange, periodOffset, profile) }.getOrNull()
         }
@@ -128,6 +130,12 @@ fun HeartRateDetailScreen(
                         fontWeight = FontWeight.Medium,
                         color = ct.textPrimary,
                     )
+                }
+            }
+
+            if (sourceFilterContent != null) {
+                item(key = "hr_source_filter") {
+                    sourceFilterContent()
                 }
             }
 

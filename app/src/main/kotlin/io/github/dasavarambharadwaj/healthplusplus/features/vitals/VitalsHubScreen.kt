@@ -43,12 +43,14 @@ fun VitalsHubScreen(
     onOpenSeries: (SeriesKind) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    sourceFilterKey: Any? = null,
+    sourceFilterContent: (@Composable () -> Unit)? = null,
 ) {
     val ct = LocalHealthChartTokens.current
     var cards by remember { mutableStateOf<List<VitalSparkCardData>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
 
-    LaunchedEffect(timeSeriesLoader) {
+    LaunchedEffect(timeSeriesLoader, sourceFilterKey) {
         isLoading = true
         cards = withContext(dispatchers.io) {
             runCatching { timeSeriesLoader.loadVitalsHub() }.getOrDefault(emptyList())
@@ -82,6 +84,11 @@ fun VitalsHubScreen(
                         fontWeight = FontWeight.Medium,
                         color = ct.textPrimary,
                     )
+                }
+            }
+            if (sourceFilterContent != null) {
+                item(key = "vh_source_filter") {
+                    sourceFilterContent()
                 }
             }
             item(key = "vh_section") {

@@ -21,14 +21,22 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +48,8 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRad
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterBar
+import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.payload
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.summaryText
@@ -70,8 +80,33 @@ fun ExploreScreen(
     onOpenSleep: () -> Unit = onOpenSleepRecovery,
     onOpenSeries: (SeriesKind) -> Unit = {},
     onOpenRichMetric: ((RecordTypeCode) -> Boolean)? = null,
+    availableSources: List<String> = emptyList(),
+    sourceFilter: SourceFilterPreference = SourceFilterPreference(),
+    onSelectSourceFilter: (SourceFilterPreference) -> Unit = {},
 ) {
     val colors = LocalHealthColors.current
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val trimmedQuery = searchQuery.trim().lowercase(Locale.getDefault())
+    val filteredCategories = remember(state.categories, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            state.categories
+        } else {
+            state.categories.mapNotNull { cat ->
+                val matchesCat = cat.group.displayTitle.lowercase(Locale.getDefault()).contains(trimmedQuery)
+                val granted = if (matchesCat) cat.grantedMetrics else cat.grantedMetrics.filter {
+                    it.title.lowercase(Locale.getDefault()).contains(trimmedQuery)
+                }
+                val denied = if (matchesCat) cat.deniedMetrics else cat.deniedMetrics.filter {
+                    it.title.lowercase(Locale.getDefault()).contains(trimmedQuery)
+                }
+                val unavail = if (matchesCat) cat.unavailableMetrics else cat.unavailableMetrics.filter {
+                    it.title.lowercase(Locale.getDefault()).contains(trimmedQuery)
+                }
+                if (granted.isEmpty() && denied.isEmpty() && unavail.isEmpty()) null
+                else cat.copy(grantedMetrics = granted, deniedMetrics = denied, unavailableMetrics = unavail)
+            }
+        }
+    }
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -99,7 +134,42 @@ fun ExploreScreen(
                 ExploreHeader(state = state)
             }
 
-            if (insightSnapshot != null && state.hasPermissionSnapshot && state.grantedMetricCount > 0) {
+            item(key = "explore_search_and_source") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search metrics, sleep, heart rate…") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(percent = 50),
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                TextButton(onClick = { searchQuery = "" }) {
+                                    Text("Clear", fontSize = 12.sp)
+                                }
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = colors.borderSubtle,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("explore_search_input"),
+                    )
+                    if (availableSources.isNotEmpty()) {
+                        SourceFilterBar(
+                            availableSources = availableSources,
+                            selected = sourceFilter,
+                            onSelect = onSelectSourceFilter,
+                        )
+                    }
+                }
+            }
+
+            if (trimmedQuery.isEmpty() && insightSnapshot != null && state.hasPermissionSnapshot && state.grantedMetricCount > 0) {
                 item(key = "explore_lens_stack_item") {
                     ExploreLensStackHeader(
                         snapshot = insightSnapshot,
@@ -117,7 +187,7 @@ fun ExploreScreen(
             // Epic 12: Rough estimates section rendered ONLY when user explicitly opted in (default OFF)
             val huntEval = insightSnapshot?.huntFitnessAge
             val uthEval = insightSnapshot?.uthVo2MaxRatio
-            if (huntEval != null || (uthEval is InsightEvaluation.Computed)) {
+            if (trimmedQuery.isEmpty() && (huntEval != null || (uthEval is InsightEvaluation.Computed))) {
                 item(key = "explore_rough_estimates") {
                     Surface(
                         shape = RoundedCornerShape(HealthRadii.Large),
@@ -191,20 +261,31 @@ fun ExploreScreen(
                     )
                 }
             } else {
-                items(
-                    items = state.categories,
-                    key = { it.group.name },
-                ) { category ->
-                    CategorySection(
-                        category = category,
-                        onSelectMetric = { type ->
-                            val handled = onOpenRichMetric?.invoke(type) == true
-                            if (!handled) onSelectMetric(type)
-                        },
-                        onOpenRawDetail = onSelectMetric,
-                        onRequestPermissions = onRequestPermissions,
-                        onOpenHealthConnectSettings = onOpenHealthConnectSettings,
-                    )
+                if (trimmedQuery.isNotEmpty() && filteredCategories.isEmpty()) {
+                    item(key = "explore_search_empty") {
+                        Text(
+                            text = "No metrics match \"$searchQuery\".",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.inkSecondary,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+                } else {
+                    items(
+                        items = filteredCategories,
+                        key = { it.group.name },
+                    ) { category ->
+                        CategorySection(
+                            category = category,
+                            onSelectMetric = { type ->
+                                val handled = onOpenRichMetric?.invoke(type) == true
+                                if (!handled) onSelectMetric(type)
+                            },
+                            onOpenRawDetail = onSelectMetric,
+                            onRequestPermissions = onRequestPermissions,
+                            onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                        )
+                    }
                 }
             }
         }
@@ -358,20 +439,30 @@ private fun CategorySection(
         )
 
         if (category.grantedMetrics.isNotEmpty()) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                category.grantedMetrics.forEachIndexed { index, metric ->
-                    GrantedMetricRow(
-                        metric = metric,
-                        onClick = { onSelectMetric(metric.typeCode) },
-                        onOpenRaw = { onOpenRawDetail(metric.typeCode) },
-                    )
-                    if (index < category.grantedMetrics.lastIndex) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(colors.borderSubtle.copy(alpha = 0.6f)),
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                ) {
+                    category.grantedMetrics.forEachIndexed { index, metric ->
+                        GrantedMetricRow(
+                            metric = metric,
+                            onClick = { onSelectMetric(metric.typeCode) },
+                            onOpenRaw = { onOpenRawDetail(metric.typeCode) },
                         )
+                        if (index < category.grantedMetrics.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(colors.borderSubtle.copy(alpha = 0.55f)),
+                            )
+                        }
                     }
                 }
             }
@@ -406,82 +497,54 @@ private fun GrantedMetricRow(
     onOpenRaw: () -> Unit,
 ) {
     val colors = LocalHealthColors.current
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("explore_metric_${metric.typeCode.name.lowercase()}")
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = HealthSpacing.Space3),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = HealthSpacing.Space3),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = metric.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = colors.inkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = HealthSpacing.Space3),
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = metric.valueText,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = if (metric.hasRecords) MaterialTheme.colorScheme.primary else colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (metric.hasRecords) {
-                    Text(
-                        text = "Raw",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
-                        color = colors.inkSecondary,
-                        modifier = Modifier
-                            .testTag("explore_raw_${metric.typeCode.name.lowercase()}")
-                            .clickable(role = Role.Button, onClick = onOpenRaw)
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                    )
-                }
-            }
-        }
-
-        if (metric.hasRecords) {
-            val recordWord = if (metric.recordCount == 1) "record" else "records"
-            val metaLine = buildString {
-                append("${metric.recordCount} $recordWord")
-                metric.latestTimestampLabel?.let { append(" · $it") }
-            }
             Text(
-                text = metaLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkSecondary,
-            )
-            metric.provenanceSummary?.let { summary ->
-                val provenanceText = if (metric.extraSourceCount > 0) {
-                    val word = if (metric.extraSourceCount == 1) "source" else "sources"
-                    "$summary · +${metric.extraSourceCount} $word"
+                text = if (metric.hasRecords) {
+                    metric.latestTimestampLabel ?: "Synced"
                 } else {
-                    summary
-                }
-                Text(
-                    text = provenanceText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    color = colors.inkSecondary,
-                )
-            }
-        } else {
+                    "No data yet"
+                },
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                color = colors.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
-                text = "No synced records yet",
-                style = MaterialTheme.typography.bodySmall,
+                text = if (metric.hasRecords) metric.valueText else "—",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = if (metric.hasRecords) MaterialTheme.colorScheme.primary else colors.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "›",
+                fontSize = 18.sp,
                 color = colors.inkSecondary,
             )
         }
