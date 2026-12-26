@@ -3,6 +3,7 @@ package io.github.dasavarambharadwaj.healthplusplus.healthdata
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.MIGRATION_1_2
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.MIGRATION_2_3
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -93,11 +94,11 @@ class RoomSchemaSqliteTest {
             "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HealthCacheDatabase/1.json",
         )
         val stateSchema = loadSchema(
-            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/2.json",
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/3.json",
         )
 
         assertEquals(1, cacheSchema.database.version)
-        assertEquals(2, stateSchema.database.version)
+        assertEquals(3, stateSchema.database.version)
 
         val cacheTables = cacheSchema.database.entities.map(EntityDef::tableName).toSet()
         val stateTables = stateSchema.database.entities.map(EntityDef::tableName).toSet()
@@ -107,7 +108,14 @@ class RoomSchemaSqliteTest {
             cacheTables,
         )
         assertEquals(
-            setOf("user_settings", "pinned_slots", "routine_targets", "insight_outputs", "permission_snapshot"),
+            setOf(
+                "user_settings",
+                "pinned_slots",
+                "routine_targets",
+                "insight_outputs",
+                "permission_snapshot",
+                "ru_sated_checkins",
+            ),
             stateTables,
         )
         assertTrue(
@@ -237,6 +245,61 @@ class RoomSchemaSqliteTest {
                 stmt.close()
             }
             assertEquals("true", value)
+        }
+    }
+
+    @Test
+    fun stateSchemaV2MigratesToV3PreservingAllRowsOnRealSqlite() {
+        val stateV2 = loadSchema(
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/2.json",
+        )
+        val stateV3 = loadSchema(
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/3.json",
+        )
+        assertEquals(2, stateV2.database.version)
+        assertEquals(3, stateV3.database.version)
+
+        val expectedColumnInfo = mutableMapOf<String, List<ColumnInfo>>()
+        loadIntoInMemorySqlite(stateV3) { conn ->
+            for (entity in stateV3.database.entities) {
+                expectedColumnInfo[entity.tableName] = readColumnInfo(conn, entity.tableName)
+            }
+        }
+
+        loadIntoInMemorySqlite(stateV2) { conn ->
+            conn.execSQL(
+                "INSERT INTO user_settings (setting_key, setting_value, updated_epoch_ms) " +
+                    "VALUES ('onboarding_completed', 'true', 100)",
+            )
+            conn.execSQL(
+                "INSERT INTO routine_targets (target_id, metric_key, label, target_value, unit, enabled, updated_epoch_ms, scheduled_minute_of_day) " +
+                    "VALUES ('rt-bed', 'sleep', 'Bedtime', 1.0, 'routine', 1, 110, 1380)",
+            )
+
+            MIGRATION_2_3.migrate(conn)
+
+            for (entity in stateV3.database.entities) {
+                assertEquals(
+                    "Migrated schema columns differ from app_state.db v3 for ${entity.tableName}",
+                    expectedColumnInfo.getValue(entity.tableName),
+                    readColumnInfo(conn, entity.tableName),
+                )
+            }
+            assertEquals(
+                "true",
+                querySingleText(conn, "SELECT setting_value FROM user_settings WHERE setting_key = 'onboarding_completed'"),
+            )
+            conn.execSQL(
+                "INSERT INTO ru_sated_checkins (local_date_iso, satisfaction_rating, alertness_rating, updated_epoch_ms) " +
+                    "VALUES ('2026-12-26', 2, 1, 200)",
+            )
+            assertEquals(
+                "2|1",
+                querySingleText(
+                    conn,
+                    "SELECT satisfaction_rating || '|' || alertness_rating FROM ru_sated_checkins WHERE local_date_iso = '2026-12-26'",
+                ),
+            )
         }
     }
 

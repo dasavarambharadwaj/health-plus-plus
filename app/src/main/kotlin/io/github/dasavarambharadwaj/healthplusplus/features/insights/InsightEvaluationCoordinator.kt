@@ -32,6 +32,7 @@ import io.github.dasavarambharadwaj.healthplusplus.insights.rules.ActivityRules
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.BodyCompositionRules
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.CardioRules
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.ClinicalReferenceRules
+import io.github.dasavarambharadwaj.healthplusplus.insights.rules.ExtendedOpenScienceRules
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.InsightEvaluation
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.RecoveryRules
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.SleepRules
@@ -96,6 +97,16 @@ data class Epic2InsightSnapshot(
     val recentDailySteps: List<Long> = emptyList(),
     val recentWeeklyWorkoutMinutes: List<Double> = emptyList(),
     val recentWeightPointsKg: List<Double> = emptyList(),
+    // Epic 12 extended open-science evaluations
+    val nocturnalHrDip: InsightEvaluation<ExtendedOpenScienceRules.NocturnalHrDipPayload>? = null,
+    val fitnessFatigue: InsightEvaluation<ExtendedOpenScienceRules.FitnessFatiguePayload>? = null,
+    val fosterMonotony: InsightEvaluation<ExtendedOpenScienceRules.FosterMonotonyPayload>? = null,
+    val huntFitnessAge: InsightEvaluation<ExtendedOpenScienceRules.HuntFitnessAgePayload>? = null,
+    val uthVo2MaxRatio: InsightEvaluation<ExtendedOpenScienceRules.UthVo2MaxPayload>? = null,
+    val latestSleepMidpointHourLocal: Double? = null,
+    val latestSleepDurationMinutes: Double? = null,
+    val latestSleepEfficiencyPct: Double? = null,
+    val sleepRegularityMidpointSdMin: Double? = null,
 )
 
 /**
@@ -458,6 +469,131 @@ class InsightEvaluationCoordinator(
             runCatching { ClinicalReferenceRules.evaluateBodyTempReference(ClinicalReferenceRules.BodyTempInput(bodyTempSamples, refDate)) }.getOrNull()
         } else null
 
+        // Epic 12: Overnight HR Dip (sleep vs awake HR over last 30 nights)
+        val nocturnalHrDip = if (granted(RecordTypeCode.HEART_RATE) && sleepSessions.isNotEmpty()) {
+            runCatching {
+                val dipSamples = sleepSessions.take(30).mapNotNull { s ->
+                    val sDate = toLocalDate(s.endTime.toEpochMilli())
+                    val sStartMin = s.startTime.epochSecond / 60L
+                    val sEndMin = s.endTime.epochSecond / 60L
+                    val sleepHr = TimeSeriesLoader.collapseHeartRateMinutes(
+                        healthCacheRepository.getHeartRateMinutes(sStartMin, sEndMin),
+                    )
+                    val dayStartMin = sDate.atStartOfDay(zoneId).toEpochSecond() / 60L
+                    val dayEndMin = sDate.plusDays(1).atStartOfDay(zoneId).toEpochSecond() / 60L
+                    val awakeHr = TimeSeriesLoader.collapseHeartRateMinutes(
+                        healthCacheRepository.getHeartRateMinutes(dayStartMin, dayEndMin),
+                    ).filter { it.epochMinute !in sStartMin..sEndMin }
+                    ExtendedOpenScienceRules.DailyHrDipSample(
+                        dateIso = sDate.toString(),
+                        sleepAvgBpm = sleepHr.takeIf { it.isNotEmpty() }?.map { it.avgBpm }?.average(),
+                        awakeAvgBpm = awakeHr.takeIf { it.isNotEmpty() }?.map { it.avgBpm }?.average(),
+                        sleepSampleMinutes = sleepHr.size,
+                        awakeSampleMinutes = awakeHr.size,
+                    )
+                }
+                ExtendedOpenScienceRules.evaluateNocturnalHrDip(
+                    ExtendedOpenScienceRules.NocturnalHrDipInput(dipSamples),
+                )
+            }.getOrNull()
+        } else null
+
+        // Epic 12: Banister TRIMP -> CTL/ATL/TSB & Foster weekly monotony/strain
+        val latestHrRest = rhrDaily.maxByOrNull { it.first }?.second
+        val resolvedHrMax = hrMaxEstimate?.payload?.hrMaxBpm
+        val dailyTrimpByDate = mutableMapOf<LocalDate, Double>()
+        val dailySrpeByDate = mutableMapOf<LocalDate, Double>()
+        if (exRows.isNotEmpty()) {
+            for (row in exRows) {
+                val d = toLocalDate(row.startTimeEpochMs)
+                val p = decode(ExerciseSessionPayload.serializer(), row.payloadJson)
+                val durMin = (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L) / 60_000.0
+                val rpe = p?.rateOfPerceivedExertion?.takeIf { it in 0f..10f }?.toDouble()
+                if (rpe != null) {
+                    dailySrpeByDate[d] = (dailySrpeByDate[d] ?: 0.0) + (durMin * rpe)
+                }
+                if (granted(RecordTypeCode.HEART_RATE) && latestHrRest != null && resolvedHrMax != null && resolvedHrMax > latestHrRest) {
+                    val hrMins = runCatching {
+                        TimeSeriesLoader.collapseHeartRateMinutes(
+                            healthCacheRepository.getHeartRateMinutes(row.startTimeEpochMs / 60_000L, row.endTimeEpochMs / 60_000L),
+                        )
+                    }.getOrDefault(emptyList())
+                    if (hrMins.isNotEmpty()) {
+                        val trimpEval = ExtendedOpenScienceRules.evaluateBanisterTrimp(
+                            ExtendedOpenScienceRules.BanisterTrimpInput(
+                                workoutId = row.recordId,
+                                segments = hrMins.map { ExtendedOpenScienceRules.HrDurationSegment(1.0, it.avgBpm) },
+                                hrRestBpm = latestHrRest,
+                                hrMaxBpm = resolvedHrMax,
+                                biologicalSex = profile.biologicalSex,
+                            ),
+                        )
+                        if (trimpEval is InsightEvaluation.Computed) {
+                            dailyTrimpByDate[d] = (dailyTrimpByDate[d] ?: 0.0) + trimpEval.payload.trimp
+                        }
+                    }
+                }
+            }
+        }
+        val fitnessFatigue = if (dailyTrimpByDate.isNotEmpty()) {
+            val loads = (41 downTo 0).map { offset ->
+                val d = refDate.minusDays(offset.toLong())
+                ExtendedOpenScienceRules.DailyLoadEntry(d.toString(), dailyTrimpByDate[d] ?: 0.0)
+            }
+            runCatching {
+                ExtendedOpenScienceRules.evaluateFitnessFatigueForm(
+                    ExtendedOpenScienceRules.FitnessFatigueInput(loads),
+                )
+            }.getOrNull()
+        } else null
+
+        val fosterSourceMap = if (dailySrpeByDate.isNotEmpty()) dailySrpeByDate else dailyTrimpByDate
+        val fosterTag = if (dailySrpeByDate.isNotEmpty()) "sRPE" else "Banister TRIMP"
+        val fosterMonotony = if (fosterSourceMap.isNotEmpty()) {
+            val loads7 = (6 downTo 0).map { offset -> fosterSourceMap[refDate.minusDays(offset.toLong())] ?: 0.0 }
+            runCatching {
+                ExtendedOpenScienceRules.evaluateFosterMonotonyStrain(
+                    ExtendedOpenScienceRules.FosterMonotonyInput(loads7, sourceTag = fosterTag),
+                )
+            }.getOrNull()
+        } else null
+
+        // Epic 12: Strictly opt-in (off by default) rough estimates
+        val huntFitnessAge = if (profile.showRoughEstimates) {
+            runCatching {
+                ExtendedOpenScienceRules.evaluateHuntFitnessAge(
+                    ExtendedOpenScienceRules.HuntFitnessAgeInput(
+                        ageYears = profile.ageYears,
+                        biologicalSex = profile.biologicalSex,
+                        waistCircumferenceCm = profile.waistCircumferenceCm,
+                        rhrBpm = latestHrRest,
+                        huntActivityIndex = profile.huntActivityIndex,
+                    ),
+                )
+            }.getOrNull()
+        } else null
+        val uthVo2MaxRatio = if (profile.showRoughEstimates) {
+            runCatching {
+                ExtendedOpenScienceRules.evaluateUthVo2MaxRatio(
+                    ExtendedOpenScienceRules.UthVo2MaxInput(
+                        hrMaxBpm = resolvedHrMax,
+                        hrRestBpm = latestHrRest,
+                        hrMaxIsEstimated = profile.measuredHrMaxBpm == null,
+                        hasSyncedVo2Max = vo2Samples.isNotEmpty(),
+                    ),
+                )
+            }.getOrNull()
+        } else null
+
+        val latestMidpointHour = latestSleep?.let { s ->
+            val midMs = (s.startTime.toEpochMilli() + s.endTime.toEpochMilli()) / 2L
+            val zdt = Instant.ofEpochMilli(midMs).atZone(zoneId)
+            zdt.hour + (zdt.minute / 60.0)
+        }
+        val latestSleepDurMin = latestSleep?.let { s ->
+            (s.endTime.toEpochMilli() - s.startTime.toEpochMilli()).coerceAtLeast(0L) / 60_000.0
+        }
+
         return Epic2InsightSnapshot(
             referenceDate = refDate,
             mvpaWeekly = mvpaWeekly,
@@ -496,6 +632,15 @@ class InsightEvaluationCoordinator(
             recentDailySteps = recentDailySteps,
             recentWeeklyWorkoutMinutes = recentWeeklyWorkoutMinutes,
             recentWeightPointsKg = weights.takeLast(12).map { it.second },
+            nocturnalHrDip = nocturnalHrDip,
+            fitnessFatigue = fitnessFatigue,
+            fosterMonotony = fosterMonotony,
+            huntFitnessAge = huntFitnessAge,
+            uthVo2MaxRatio = uthVo2MaxRatio,
+            latestSleepMidpointHourLocal = latestMidpointHour,
+            latestSleepDurationMinutes = sleepDuration?.payload?.durationMinutes?.toDouble() ?: latestSleepDurMin,
+            latestSleepEfficiencyPct = sleepEfficiency?.payload?.efficiencyPct,
+            sleepRegularityMidpointSdMin = sleepRegularity?.payload?.midpointSdMin,
         )
     }
 

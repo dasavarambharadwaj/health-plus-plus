@@ -76,6 +76,9 @@ fun YouScreen(
     onReopenOnboarding: () -> Unit,
     onOpenRationale: () -> Unit,
     modifier: Modifier = Modifier,
+    onSetShowRoughEstimates: (Boolean) -> Unit = {},
+    onAdjustWaistCm: (Double) -> Unit = {},
+    onAdjustHuntActivityIndex: (Double) -> Unit = {},
 ) {
     val colors = LocalHealthColors.current
     val listState = rememberLazyListState()
@@ -324,6 +327,56 @@ fun YouScreen(
                             checked = state.profile.diabetesContext,
                             onCheckedChange = onSetDiabetesContext,
                         )
+                    }
+                }
+            }
+
+            // Opt-in Rough Estimates (E12-REQ-06, off by default)
+            item(key = "rough_estimates_card") {
+                Surface(
+                    shape = RoundedCornerShape(HealthRadii.Large),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("you_rough_estimates_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Rough estimates (experimental)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Off by default. Enables HUNT aerobic Fitness Age (±5–6 VO2max / ~10+ yr margin, Norwegian cohort) and Uth HR-ratio VO2max fallback (n=10/n=36 fit men, ±8% SEE). Never cellular/DNA age.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary,
+                        )
+                        SettingSwitchRow(
+                            label = "Show rough estimates in Explore",
+                            checked = state.profile.showRoughEstimates,
+                            onCheckedChange = onSetShowRoughEstimates,
+                        )
+                        if (state.profile.showRoughEstimates) {
+                            StepperRow(
+                                label = "Waist circumference",
+                                valueText = state.profile.waistCircumferenceCm?.let {
+                                    String.format(Locale.US, "%.0f cm", it)
+                                } ?: "Not set",
+                                onMinus = { onAdjustWaistCm(-1.0) },
+                                onPlus = { onAdjustWaistCm(1.0) },
+                            )
+                            StepperRow(
+                                label = "HUNT activity index",
+                                valueText = state.profile.huntActivityIndex?.let {
+                                    String.format(Locale.US, "%.0f / 45", it)
+                                } ?: "Not set",
+                                onMinus = { onAdjustHuntActivityIndex(-2.0) },
+                                onPlus = { onAdjustHuntActivityIndex(2.0) },
+                            )
+                        }
                     }
                 }
             }

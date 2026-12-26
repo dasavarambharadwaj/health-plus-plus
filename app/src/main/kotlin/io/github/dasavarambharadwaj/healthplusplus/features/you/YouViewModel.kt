@@ -150,6 +150,22 @@ class YouViewModel(
         saveProfile { it.copy(diabetesContext = enabled) }
     }
 
+    fun setShowRoughEstimates(enabled: Boolean) {
+        saveProfile { it.copy(showRoughEstimates = enabled) }
+    }
+
+    fun adjustWaistCm(delta: Double) {
+        val current = uiState.value.profile.waistCircumferenceCm ?: 85.0
+        val next = (current + delta).coerceIn(40.0, 200.0)
+        saveProfile { it.copy(waistCircumferenceCm = next) }
+    }
+
+    fun adjustHuntActivityIndex(delta: Double) {
+        val current = uiState.value.profile.huntActivityIndex ?: 10.0
+        val next = (current + delta).coerceIn(0.0, 45.0)
+        saveProfile { it.copy(huntActivityIndex = next) }
+    }
+
     fun saveProfile(transform: (LocalUserProfile) -> LocalUserProfile) {
         val next = transform(uiState.value.profile)
         viewModelScope.launch {

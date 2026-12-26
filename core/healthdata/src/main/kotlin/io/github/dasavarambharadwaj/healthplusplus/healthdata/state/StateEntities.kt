@@ -112,3 +112,20 @@ data class PermissionSnapshotEntity(
     @ColumnInfo(name = "updated_epoch_ms")
     val updatedEpochMs: Long,
 )
+
+/**
+ * Daily optional local Ru-SATED subjective self-ratings (`0 = Rarely/Never`, `1 = Sometimes`,
+ * `2 = Usually/Always`), persisted strictly in `app_state.db` (`INV-1`, `INV-2`, `E12-REQ-03`).
+ */
+@Entity(tableName = "ru_sated_checkins")
+data class RuSatedCheckInEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "local_date_iso")
+    val localDateIso: String,
+    @ColumnInfo(name = "satisfaction_rating")
+    val satisfactionRating: Int? = null,
+    @ColumnInfo(name = "alertness_rating")
+    val alertnessRating: Int? = null,
+    @ColumnInfo(name = "updated_epoch_ms")
+    val updatedEpochMs: Long,
+)

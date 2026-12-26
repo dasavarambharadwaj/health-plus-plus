@@ -18,6 +18,8 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.Permiss
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RoomAppStateRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RoomHealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RoomPermissionStateRepository
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RoomRuSatedCheckInRepository
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RuSatedCheckInRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncChangeNotifier
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncTrigger
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase
@@ -76,6 +78,13 @@ class AppContainer(context: Context) {
     val permissionStateRepository: PermissionStateRepository by lazy {
         RoomPermissionStateRepository(
             permissionSnapshotDao = appStateDatabase.permissionSnapshotDao(),
+            dispatchers = dispatchers,
+        )
+    }
+
+    val ruSatedCheckInRepository: RuSatedCheckInRepository by lazy {
+        RoomRuSatedCheckInRepository(
+            dao = appStateDatabase.ruSatedCheckInDao(),
             dispatchers = dispatchers,
         )
     }

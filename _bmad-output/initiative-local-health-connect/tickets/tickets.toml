@@ -98,3 +98,12 @@ description = "Rebuild every screen in the calm matte dark Google Health visual 
 covers = ["CAP-2", "CAP-3", "CAP-5", "CAP-6"]
 okrs = []
 after = [{ epic = 1, needs = "Room cache repositories and heart_rate_minutes rollups" }, { epic = 2, needs = "verified :core:insights rules and DOI citations" }, { epic = 3, needs = "Today/Explore/You Compose navigation shell" }, { epic = 7, needs = "Explore evidence bottom sheet" }, { epic = 8, needs = "Workout detail and route rendering" }, { epic = 9, needs = "Body/Clinical opt-in toggles" }, { epic = 10, needs = "You Hub controls and SAF export" }]
+
+[[epic]]
+id = 12
+slug = "epic-extended-open-science-metrics"
+title = "Extended Open-Science Recovery, Workload & Opt-In Rough Estimates"
+description = "Add transparent, peer-reviewed autonomic recovery, sleep health, training-load bookkeeping, and opt-in rough aerobic estimates using existing Health Connect data: Overnight HR Dip, 1-min post-workout HR Recovery trend, Ru-SATED 6-pillar sleep health check, Banister TRIMP & CTL/ATL/TSB workload curves, Foster weekly monotony/strain, and off-by-default HUNT Fitness Age & Uth HR-ratio VO2max estimates with full sample-size and error-margin disclosures (INV-1–INV-4)."
+covers = ["CAP-2", "CAP-3", "CAP-5", "CAP-6"]
+okrs = []
+after = [{ epic = 1, needs = "Room cache repositories, heart_rate_minutes, and sleep/workout records" }, { epic = 2, needs = ":core:insights contract, citations, and baseline calculators" }, { epic = 3, needs = "Today/Explore/You Compose navigation shell" }, { epic = 7, needs = "SleepRecoveryCardioScreen and EvidenceComponents" }, { epic = 8, needs = "WorkoutsOverviewScreen and WorkoutDetailScreen" }, { epic = 10, needs = "YouScreen settings and app_state.db user_settings" }]

@@ -1,8 +1,8 @@
 package io.github.dasavarambharadwaj.healthplusplus.insights.citations
 
 /**
- * Approved catalog of 58 open institutional citations backing Story 2.2 insight rules (`INV-3`,
- * `metric-rule-catalog.md` §4, access date `2026-12-25`).
+ * Approved catalog of 66 open institutional citations backing Story 2.2 and Epic 12 insight rules
+ * (`INV-3`, `metric-rule-catalog.md` §4, Epic 12 verified DOIs).
  */
 object InstitutionalCitationCatalog {
 
@@ -64,6 +64,15 @@ object InstitutionalCitationCatalog {
     val PROTSIV_TEMP_2020 = CitationId("protsiv_temp_2020")
     val STATPEARLS_VITALS = CitationId("statpearls_vitals")
     val MEDLINEPLUS_VITALS = CitationId("medlineplus_vitals")
+    // Epic 12 extended open-science citations
+    val COLE_HRR_1999 = CitationId("cole_hrr_1999")
+    val BEN_DOV_HR_DIP_2007 = CitationId("ben_dov_hr_dip_2007")
+    val BUYSSE_SATED_2014 = CitationId("buysse_sated_2014")
+    val MORTON_BANISTER_1990 = CitationId("morton_banister_1990")
+    val HELLARD_BANISTER_2006 = CitationId("hellard_banister_2006")
+    val FOSTER_MONOTONY_1998 = CitationId("foster_monotony_1998")
+    val NES_HUNT_2011 = CitationId("nes_hunt_2011")
+    val UTH_VO2MAX_2004 = CitationId("uth_vo2max_2004")
 
     private val entries: List<InstitutionalCitation> = listOf(
         InstitutionalCitation(
@@ -471,6 +480,62 @@ object InstitutionalCitationCatalog {
             institution = "NIH / MedlinePlus",
             referenceYear = 2025,
             referenceUrl = "https://medlineplus.gov/ency/article/002341.htm",
+        ),
+        InstitutionalCitation(
+            id = COLE_HRR_1999,
+            title = "Heart-Rate Recovery Immediately after Exercise as a Predictor of Mortality (Cole et al.)",
+            institution = "New England Journal of Medicine",
+            referenceYear = 1999,
+            referenceUrl = "https://doi.org/10.1056/NEJM199910283411804",
+        ),
+        InstitutionalCitation(
+            id = BEN_DOV_HR_DIP_2007,
+            title = "Blunted heart rate dip during sleep and all-cause mortality (Ben-Dov et al.)",
+            institution = "Archives of Internal Medicine",
+            referenceYear = 2007,
+            referenceUrl = "https://doi.org/10.1001/archinte.167.19.2109",
+        ),
+        InstitutionalCitation(
+            id = BUYSSE_SATED_2014,
+            title = "Sleep health: can we define it? Does it matter? (Buysse; SATED / Ru-SATED)",
+            institution = "Sleep",
+            referenceYear = 2014,
+            referenceUrl = "https://doi.org/10.5665/sleep.3298",
+        ),
+        InstitutionalCitation(
+            id = MORTON_BANISTER_1990,
+            title = "Modeling human performance in running (Morton, Fitz-Clarke & Banister)",
+            institution = "Journal of Applied Physiology",
+            referenceYear = 1990,
+            referenceUrl = "https://doi.org/10.1152/jappl.1990.69.3.1171",
+        ),
+        InstitutionalCitation(
+            id = HELLARD_BANISTER_2006,
+            title = "Assessing the limitations of the Banister model in monitoring training (Hellard et al.)",
+            institution = "Journal of Sports Sciences",
+            referenceYear = 2006,
+            referenceUrl = "https://doi.org/10.1080/02640410500244697",
+        ),
+        InstitutionalCitation(
+            id = FOSTER_MONOTONY_1998,
+            title = "Monitoring training in athletes with reference to overtraining syndrome (Foster)",
+            institution = "Medicine & Science in Sports & Exercise",
+            referenceYear = 1998,
+            referenceUrl = "https://doi.org/10.1097/00005768-199807000-00023",
+        ),
+        InstitutionalCitation(
+            id = NES_HUNT_2011,
+            title = "Estimating VO2peak from a nonexercise prediction model: the HUNT Study, Norway (Nes et al.)",
+            institution = "Medicine & Science in Sports & Exercise",
+            referenceYear = 2011,
+            referenceUrl = "https://doi.org/10.1249/MSS.0b013e31821d3f6f",
+        ),
+        InstitutionalCitation(
+            id = UTH_VO2MAX_2004,
+            title = "Estimation of VO2max from the ratio between HRmax and HRrest (Uth et al.)",
+            institution = "European Journal of Applied Physiology",
+            referenceYear = 2004,
+            referenceUrl = "https://doi.org/10.1007/s00421-003-0988-y",
         ),
     )
 

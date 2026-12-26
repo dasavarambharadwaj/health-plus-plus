@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                         healthCacheRepository = container.healthCacheRepository,
                         permissionStateRepository = container.permissionStateRepository,
                         appStateRepository = container.appStateRepository,
+                        ruSatedCheckInRepository = container.ruSatedCheckInRepository,
                         syncChangeNotifier = container.syncChangeNotifier,
                         isSyncing = isSyncing,
                         onRequestSync = {

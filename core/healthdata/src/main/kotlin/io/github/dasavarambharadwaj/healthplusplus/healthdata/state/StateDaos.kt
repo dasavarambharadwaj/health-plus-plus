@@ -93,3 +93,18 @@ interface PermissionSnapshotDao {
     @Query("SELECT * FROM permission_snapshot ORDER BY permission_group ASC, permission_name ASC")
     suspend fun getAll(): List<PermissionSnapshotEntity>
 }
+
+@Dao
+interface RuSatedCheckInDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replace(checkIn: RuSatedCheckInEntity)
+
+    @Query("SELECT * FROM ru_sated_checkins WHERE local_date_iso = :dateIso LIMIT 1")
+    fun observeByDate(dateIso: String): Flow<RuSatedCheckInEntity?>
+
+    @Query("SELECT * FROM ru_sated_checkins WHERE local_date_iso = :dateIso LIMIT 1")
+    suspend fun findByDate(dateIso: String): RuSatedCheckInEntity?
+
+    @Query("SELECT * FROM ru_sated_checkins ORDER BY local_date_iso DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 30): Flow<List<RuSatedCheckInEntity>>
+}

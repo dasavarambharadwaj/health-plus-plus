@@ -4,11 +4,11 @@ import io.github.dasavarambharadwaj.healthplusplus.insights.citations.CitationId
 import io.github.dasavarambharadwaj.healthplusplus.insights.citations.InstitutionalCitationCatalog
 
 /**
- * Master registry of all 33 approved deterministic rules (`#1–#33`, `OQ-2`, `2026-12-25`).
+ * Master registry of all 41 approved deterministic rules (33 E02 + 8 E12).
  */
 object InsightCatalogRegistry {
 
-    const val EXPECTED_RULE_COUNT: Int = 33
+    const val EXPECTED_RULE_COUNT: Int = 41
 
     val citationsByRule: Map<InsightRuleId, List<CitationId>> = linkedMapOf(
         // Activity (#1–#4)
@@ -51,6 +51,15 @@ object InsightCatalogRegistry {
         ClinicalReferenceRules.BODY_TEMP_REFERENCE_BAND_ID to ClinicalReferenceRules.BODY_TEMP_CITATIONS,
         ClinicalReferenceRules.RESP_RATE_REFERENCE_BAND_ID to ClinicalReferenceRules.RESP_RATE_CITATIONS,
         ClinicalReferenceRules.RHR_REFERENCE_FLAG_ID to ClinicalReferenceRules.RHR_FLAG_CITATIONS,
+        // Extended Open-Science (Epic 12, #34–#41)
+        ExtendedOpenScienceRules.NOCTURNAL_HR_DIP_ID to ExtendedOpenScienceRules.NOCTURNAL_HR_DIP_CITATIONS,
+        ExtendedOpenScienceRules.HR_RECOVERY_1MIN_TREND_ID to ExtendedOpenScienceRules.HR_RECOVERY_1MIN_CITATIONS,
+        ExtendedOpenScienceRules.RU_SATED_CHECK_ID to ExtendedOpenScienceRules.RU_SATED_CITATIONS,
+        ExtendedOpenScienceRules.BANISTER_TRIMP_LOAD_ID to ExtendedOpenScienceRules.BANISTER_TRIMP_CITATIONS,
+        ExtendedOpenScienceRules.FITNESS_FATIGUE_FORM_ID to ExtendedOpenScienceRules.FITNESS_FATIGUE_CITATIONS,
+        ExtendedOpenScienceRules.FOSTER_MONOTONY_STRAIN_ID to ExtendedOpenScienceRules.FOSTER_MONOTONY_CITATIONS,
+        ExtendedOpenScienceRules.HUNT_FITNESS_AGE_ESTIMATE_ID to ExtendedOpenScienceRules.HUNT_FITNESS_AGE_CITATIONS,
+        ExtendedOpenScienceRules.UTH_VO2MAX_RATIO_ESTIMATE_ID to ExtendedOpenScienceRules.UTH_VO2MAX_CITATIONS,
     )
 
     val allRuleIds: List<InsightRuleId> = citationsByRule.keys.toList()

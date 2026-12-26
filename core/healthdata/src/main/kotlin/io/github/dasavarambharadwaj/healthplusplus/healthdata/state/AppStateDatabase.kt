@@ -22,8 +22,9 @@ import androidx.sqlite.execSQL
         RoutineTargetEntity::class,
         InsightOutputEntity::class,
         PermissionSnapshotEntity::class,
+        RuSatedCheckInEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppStateDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class AppStateDatabase : RoomDatabase() {
     abstract fun routineTargetDao(): RoutineTargetDao
     abstract fun insightOutputDao(): InsightOutputDao
     abstract fun permissionSnapshotDao(): PermissionSnapshotDao
+    abstract fun ruSatedCheckInDao(): RuSatedCheckInDao
 
     companion object {
         const val DATABASE_NAME = "app_state.db"
@@ -55,9 +57,31 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     }
 }
 
+const val MIGRATION_2_3_SQL: String =
+    "CREATE TABLE IF NOT EXISTS `ru_sated_checkins` (" +
+        "`local_date_iso` TEXT NOT NULL, " +
+        "`satisfaction_rating` INTEGER, " +
+        "`alertness_rating` INTEGER, " +
+        "`updated_epoch_ms` INTEGER NOT NULL, " +
+        "PRIMARY KEY(`local_date_iso`))"
+
+/**
+ * Explicit non-destructive `app_state.db` v2 -> v3 migration adding `ru_sated_checkins`
+ * for optional local Ru-SATED sleep self-ratings (`E12-REQ-03`, SQLite <=3.22-safe DDL).
+ */
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(MIGRATION_2_3_SQL)
+    }
+
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(MIGRATION_2_3_SQL)
+    }
+}
+
 fun buildAppStateDatabase(context: Context): AppStateDatabase =
     Room.databaseBuilder(
         context.applicationContext,
         AppStateDatabase::class.java,
         AppStateDatabase.DATABASE_NAME,
-    ).addMigrations(MIGRATION_1_2).build()
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()

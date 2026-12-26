@@ -1,0 +1,72 @@
+# Stories for E12: Extended Open-Science Recovery, Workload & Opt-In Rough Estimates
+# Table order is build order. `id` is permanent, never reused.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Add Overnight HR Dip and 1-min post-workout HR Recovery trend"
+description = "Implement pure Kotlin rules recovery.nocturnal_hr_dip and workouts.hr_recovery_1min_trend in :core:insights with verified citations (including Cole et al., 1999 NEJM context) and JVM tests, wire into InsightEvaluationCoordinator, and render calm matte cards on SleepRecoveryCardioScreen/SleepDetailScreen and WorkoutDetailScreen with wrist-PPG motion caveats and no diagnostic pass/fail label."
+verify = "JVM unit tests cover normal dip, non-dip, sparse HR, post-workout 1-min gap, and missing data; UI cards show personal trend plus Learn more citations and motion caveat with zero pass/fail diagnostic label."
+covers = ["E12-REQ-01", "E12-REQ-02"]
+okrs = []
+invariants = ["INV-1", "INV-3", "INV-4"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Add Ru-SATED 6-pillar sleep health check with 2 local self-ratings"
+description = "Implement sleep.ru_sated_check in :core:insights combining 4 objective Health Connect pillars (Regularity, Timing, Efficiency, Duration) with 2 optional local self-ratings (Satisfaction, Daytime Alertness) plus Buysse 2014 / Ru-SATED citations and JVM tests. Add explicit non-destructive app_state.db migration for daily Ru-SATED self-ratings (strictly local, zero HC writes) and render an interactive 6-pillar card on SleepDetailScreen / SleepRecoveryCardioScreen."
+verify = "Room migration test preserves existing app_state.db rows; JVM tests cover 4-of-6 and 6-of-6 states; Compose test verifies tapping Satisfaction/Alertness updates state locally and shows Learn more citation."
+covers = ["E12-REQ-03"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Add Banister TRIMP cardio load and CTL/ATL/TSB workload bookkeeping"
+description = "Implement workouts.banister_trimp_load (duration * HRR * 0.64 * e^(1.92 * HRR)) and workouts.fitness_fatigue_form (exact exponential decay 1 - e^(-1/tau), default 42d CTL / 7d ATL, configurable tau constants) in :core:insights with verified Banister/Hellard citations and JVM tests. Wire into InsightEvaluationCoordinator, WorkoutsOverviewScreen, and WorkoutDetailScreen labeled strictly as 'Training load bookkeeping' with no injury-risk or race-prediction claim."
+verify = "JVM unit tests verify TRIMP math, exact decay vs N-day series, missing HRmax/HRrest fallback, and empty history; UI labels curves as workload bookkeeping with Learn more sheet explaining generic 42d/7d constants."
+covers = ["E12-REQ-04"]
+okrs = []
+invariants = ["INV-1", "INV-3", "INV-4"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Add Foster weekly training monotony and strain variety check"
+description = "Extend workouts.srpe_session_load in :core:insights with workouts.foster_monotony_strain (weekly mean / sample SD, weeklyLoad * monotony) guarding zero-SD and rest-day edge cases, with verified Foster citations and JVM tests. Wire a descriptive 'Weekly variety check' card into WorkoutsOverviewScreen with graceful fallback when sRPE is absent and zero injury-risk alarms."
+verify = "JVM unit tests cover normal 7d load, all-equal loads (zero SD), all-rest week, single-outlier week, and missing sRPE; UI displays variety heuristic note without injury-risk claims."
+covers = ["E12-REQ-05"]
+okrs = []
+invariants = ["INV-1", "INV-3", "INV-4"]
+after = [3]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Add off-by-default Rough Estimates: HUNT Fitness Age and Uth VO2max ratio"
+description = "Add explicit non-destructive app_state.db migration and YouScreen 'Rough Estimates' toggle (default false) plus optional waistCircumferenceCm and huntActivityScore inputs. Implement cardio.hunt_fitness_age_estimate and cardio.uth_vo2max_ratio_estimate in :core:insights with verified citations and prominent caveats (HUNT Norwegian cohort / ±5-6 VO2max / ~10+ yr margin; Uth n=10/n=36 fit men / ±8% SEE). Surface on Explore/MetricTrendDetail only when opted in; real synced VO2max + FRIEND 2022 always takes precedence."
+verify = "Default-off toggle hides both estimates completely; enabling toggle with optional inputs renders estimates with full inline sample-size and error-margin disclosures; real synced VO2max suppresses Uth fallback; Room migration and JVM/Compose tests pass."
+covers = ["E12-REQ-06", "E12-REQ-07", "E12-REQ-08"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4"]
+after = []
+hitl = false
+risk = "medium"
+refine = true

@@ -20,6 +20,10 @@ data class LocalUserProfile(
     val cycleVaultEnabled: Boolean = false,
     val nutritionVaultEnabled: Boolean = false,
     val fhirVaultEnabled: Boolean = false,
+    // Epic 12: strictly opt-in (off by default) rough aerobic estimates
+    val showRoughEstimates: Boolean = false,
+    val waistCircumferenceCm: Double? = null,
+    val huntActivityIndex: Double? = null,
 ) {
     fun toUserProfileContext(): UserProfileContext = UserProfileContext(
         ageYears = ageYears,
@@ -55,6 +59,9 @@ data class LocalUserProfile(
         const val KEY_OPT_IN_CYCLE = "opt_in_cycle_vault"
         const val KEY_OPT_IN_NUTRITION = "opt_in_nutrition_vault"
         const val KEY_OPT_IN_FHIR = "opt_in_fhir_vault"
+        const val KEY_SHOW_ROUGH_ESTIMATES = "rough_estimates_enabled"
+        const val KEY_WAIST_CM = "profile_waist_cm"
+        const val KEY_HUNT_ACTIVITY_INDEX = "profile_hunt_activity_index"
     }
 }
 
@@ -66,6 +73,9 @@ fun AppStateRepository.observeLocalUserProfile(): Flow<LocalUserProfile> {
     val cycleFlow = observeSetting(LocalUserProfile.KEY_OPT_IN_CYCLE).onStart { emit(null) }
     val nutFlow = observeSetting(LocalUserProfile.KEY_OPT_IN_NUTRITION).onStart { emit(null) }
     val fhirFlow = observeSetting(LocalUserProfile.KEY_OPT_IN_FHIR).onStart { emit(null) }
+    val roughFlow = observeSetting(LocalUserProfile.KEY_SHOW_ROUGH_ESTIMATES).onStart { emit(null) }
+    val waistFlow = observeSetting(LocalUserProfile.KEY_WAIST_CM).onStart { emit(null) }
+    val huntPaFlow = observeSetting(LocalUserProfile.KEY_HUNT_ACTIVITY_INDEX).onStart { emit(null) }
 
     val base = combine(ageFlow, sexFlow, hrFlow, dmFlow) { age, sex, hr, dm ->
         LocalUserProfile(
@@ -75,11 +85,18 @@ fun AppStateRepository.observeLocalUserProfile(): Flow<LocalUserProfile> {
             diabetesContext = dm.equals("true", ignoreCase = true),
         )
     }
-    return combine(base, cycleFlow, nutFlow, fhirFlow) { profile, cycle, nut, fhir ->
+    val vaults = combine(base, cycleFlow, nutFlow, fhirFlow) { profile, cycle, nut, fhir ->
         profile.copy(
             cycleVaultEnabled = cycle.equals("true", ignoreCase = true),
             nutritionVaultEnabled = nut.equals("true", ignoreCase = true),
             fhirVaultEnabled = fhir.equals("true", ignoreCase = true),
+        )
+    }
+    return combine(vaults, roughFlow, waistFlow, huntPaFlow) { profile, rough, waist, pa ->
+        profile.copy(
+            showRoughEstimates = rough.equals("true", ignoreCase = true),
+            waistCircumferenceCm = waist?.toDoubleOrNull()?.takeIf { it in 40.0..200.0 },
+            huntActivityIndex = pa?.toDoubleOrNull()?.takeIf { it in 0.0..45.0 },
         )
     }.distinctUntilChanged()
 }
@@ -95,4 +112,7 @@ suspend fun AppStateRepository.saveLocalUserProfile(
     setSetting(LocalUserProfile.KEY_OPT_IN_CYCLE, profile.cycleVaultEnabled.toString(), updatedEpochMs)
     setSetting(LocalUserProfile.KEY_OPT_IN_NUTRITION, profile.nutritionVaultEnabled.toString(), updatedEpochMs)
     setSetting(LocalUserProfile.KEY_OPT_IN_FHIR, profile.fhirVaultEnabled.toString(), updatedEpochMs)
+    setSetting(LocalUserProfile.KEY_SHOW_ROUGH_ESTIMATES, profile.showRoughEstimates.toString(), updatedEpochMs)
+    setSetting(LocalUserProfile.KEY_WAIST_CM, profile.waistCircumferenceCm?.toString().orEmpty(), updatedEpochMs)
+    setSetting(LocalUserProfile.KEY_HUNT_ACTIVITY_INDEX, profile.huntActivityIndex?.toString().orEmpty(), updatedEpochMs)
 }

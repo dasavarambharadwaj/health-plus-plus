@@ -11,11 +11,11 @@ import org.junit.Test
 class InstitutionalCitationCatalogTest {
 
     @Test
-    fun catalogContainsAll58UniqueCitationsWithValidMetadata() {
+    fun catalogContainsAll66UniqueCitationsWithValidMetadata() {
         val all = InstitutionalCitationCatalog.all()
-        assertEquals(58, all.size)
-        assertEquals(58, InstitutionalCitationCatalog.size)
-        assertEquals(58, InstitutionalCitationCatalog.allIds().size)
+        assertEquals(66, all.size)
+        assertEquals(66, InstitutionalCitationCatalog.size)
+        assertEquals(66, InstitutionalCitationCatalog.allIds().size)
 
         for (citation in all) {
             assertTrue("Empty id", citation.id.value.isNotBlank())
@@ -42,9 +42,9 @@ class InstitutionalCitationCatalogTest {
     }
 
     @Test
-    fun all33RulesResolveAllCitationsInCatalog() {
-        assertEquals(33, InsightCatalogRegistry.allRuleIds.size)
-        assertEquals(33, InsightCatalogRegistry.citationsByRule.size)
+    fun all41RulesResolveAllCitationsInCatalog() {
+        assertEquals(41, InsightCatalogRegistry.allRuleIds.size)
+        assertEquals(41, InsightCatalogRegistry.citationsByRule.size)
         assertEquals(emptyList<Any>(), InsightCatalogRegistry.findUnresolvedCitations())
         assertTrue(InsightCatalogRegistry.validateAllCitationsResolvable())
     }

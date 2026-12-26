@@ -1,6 +1,9 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.sleep
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,12 +23,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,12 +45,20 @@ import io.github.dasavarambharadwaj.healthplusplus.features.charts.SleepNightDat
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeRangePills
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeRangePreset
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceBottomSheetHost
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceDisclosureUi
-import io.github.dasavarambharadwaj.healthplusplus.insights.citations.InstitutionalCitationCatalog
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.payload
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.summaryText
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RuSatedCheckIn
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RuSatedCheckInRepository
+import io.github.dasavarambharadwaj.healthplusplus.insights.citations.InstitutionalCitationCatalog
+import io.github.dasavarambharadwaj.healthplusplus.insights.rules.ExtendedOpenScienceRules
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -62,18 +76,29 @@ fun SleepDetailScreen(
     onBack: () -> Unit,
     zoneId: ZoneId = ZoneId.systemDefault(),
     modifier: Modifier = Modifier,
+    insightSnapshot: Epic2InsightSnapshot? = null,
+    ruSatedCheckInRepository: RuSatedCheckInRepository? = null,
+    clockEpochMs: () -> Long = System::currentTimeMillis,
 ) {
     val ct = LocalHealthChartTokens.current
+    val scope = rememberCoroutineScope()
     var selectedRange by rememberSaveable { mutableStateOf(TimeRangePreset.DAY) }
     var periodOffset by rememberSaveable(selectedRange) { mutableIntStateOf(0) }
     var selectedChip by rememberSaveable { mutableIntStateOf(0) } // 0=Timeline, 1=Benchmarks, 2=30-day avg
     var selectedBarIdx by remember { mutableStateOf<Int?>(null) }
     var data by remember { mutableStateOf<SleepNightData?>(null) }
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
+    val todayIso = remember(zoneId) { LocalDate.now(zoneId).toString() }
+    var checkIn by remember { mutableStateOf<RuSatedCheckIn?>(null) }
 
     LaunchedEffect(selectedRange, periodOffset) {
         data = withContext(dispatchers.io) {
             runCatching { timeSeriesLoader.loadSleepData(selectedRange, periodOffset) }.getOrNull()
+        }
+    }
+    LaunchedEffect(ruSatedCheckInRepository, todayIso) {
+        if (ruSatedCheckInRepository != null) {
+            ruSatedCheckInRepository.observeByDate(todayIso).collect { checkIn = it }
         }
     }
 
@@ -259,6 +284,132 @@ fun SleepDetailScreen(
                         SleepStatRow("Total awake", TimeSeriesLoader.formatDuration(loaded.awakeMinutes), "Time awake in bed")
                     }
                 }
+
+                // Epic 12: Overnight HR Dip card (E12-REQ-01)
+                insightSnapshot?.nocturnalHrDip?.let { dipEval ->
+                    item(key = "sl_hr_dip") {
+                        val dipPayload = dipEval.payload
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = ct.card,
+                            modifier = Modifier.fillMaxWidth().testTag("sleep_hr_dip_card"),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Overnight HR dip", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = ct.textPrimary)
+                                    LearnMoreLink(
+                                        onClick = {
+                                            activeEvidence = EvidenceDisclosureUi(
+                                                title = "Overnight Heart-Rate Dip",
+                                                ruleId = ExtendedOpenScienceRules.NOCTURNAL_HR_DIP_ID.value,
+                                                summaryText = dipEval.summaryText,
+                                                caveatText = "Wrist PPG tracks sleeping heart rate accurately during stillness. Personal trend only; not a diagnosis.",
+                                                citations = ExtendedOpenScienceRules.NOCTURNAL_HR_DIP_CITATIONS.mapNotNull {
+                                                    InstitutionalCitationCatalog.byId(it)
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                                if (dipPayload != null) {
+                                    val latest = dipPayload.latest
+                                    Row(
+                                        verticalAlignment = Alignment.Bottom,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = String.format(locale, "%.1f%%", latest.dipPct),
+                                            fontSize = 28.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = ct.textPrimary,
+                                        )
+                                        Text(
+                                            text = "${latest.awakeAvgBpm.toInt()} → ${latest.sleepAvgBpm.toInt()} bpm",
+                                            fontSize = 13.sp,
+                                            color = ct.textSecondary,
+                                            modifier = Modifier.padding(bottom = 4.dp),
+                                        )
+                                    }
+                                    dipPayload.baseline30dDipPct?.let { avg ->
+                                        Text(
+                                            text = "30-day avg dip: ${String.format(locale, "%.1f%%", avg)} (${dipPayload.baselineSampleCount} nights)",
+                                            fontSize = 12.sp,
+                                            color = ct.textSecondary,
+                                        )
+                                    }
+                                } else {
+                                    Text(dipEval.summaryText, fontSize = 12.sp, color = ct.textSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Epic 12: Interactive Ru-SATED 6-pillar sleep health check (E12-REQ-03)
+                item(key = "sl_ru_sated") {
+                    val midHour = insightSnapshot?.latestSleepMidpointHourLocal
+                    val durMin = insightSnapshot?.latestSleepDurationMinutes
+                        ?: loaded.asleepMinutes.takeIf { it > 0 }?.toDouble()
+                    val effPct = insightSnapshot?.latestSleepEfficiencyPct
+                        ?: loaded.efficiencyPct.takeIf { loaded.asleepMinutes > 0 }?.toDouble()
+                    val ruEval = remember(todayIso, insightSnapshot, loaded, checkIn) {
+                        ExtendedOpenScienceRules.evaluateRuSatedCheck(
+                            ExtendedOpenScienceRules.RuSatedInput(
+                                dateIso = todayIso,
+                                midpointSdMinutes = insightSnapshot?.sleepRegularityMidpointSdMin,
+                                sleepMidpointHourLocal = midHour,
+                                efficiencyPct = effPct,
+                                durationMinutes = durMin,
+                                satisfactionRating = checkIn?.satisfactionRating,
+                                alertnessRating = checkIn?.alertnessRating,
+                            ),
+                        )
+                    }
+                    RuSatedCard(
+                        eval = ruEval,
+                        satisfaction = checkIn?.satisfactionRating,
+                        alertness = checkIn?.alertnessRating,
+                        onRateSatisfaction = { value ->
+                            val next = RuSatedCheckIn(
+                                localDateIso = todayIso,
+                                satisfactionRating = value,
+                                alertnessRating = checkIn?.alertnessRating,
+                                updatedEpochMs = clockEpochMs(),
+                            )
+                            checkIn = next
+                            if (ruSatedCheckInRepository != null) {
+                                scope.launch { ruSatedCheckInRepository.upsert(next) }
+                            }
+                        },
+                        onRateAlertness = { value ->
+                            val next = RuSatedCheckIn(
+                                localDateIso = todayIso,
+                                satisfactionRating = checkIn?.satisfactionRating,
+                                alertnessRating = value,
+                                updatedEpochMs = clockEpochMs(),
+                            )
+                            checkIn = next
+                            if (ruSatedCheckInRepository != null) {
+                                scope.launch { ruSatedCheckInRepository.upsert(next) }
+                            }
+                        },
+                        onLearnMore = {
+                            activeEvidence = EvidenceDisclosureUi(
+                                title = "Ru-SATED Sleep Health Check",
+                                ruleId = ExtendedOpenScienceRules.RU_SATED_CHECK_ID.value,
+                                summaryText = ruEval.summaryText,
+                                caveatText = "Validated 6-pillar questionnaire framework (Buysse, 2014). Self-ratings stay 100% local in app_state.db; zero Health Connect writes.",
+                                citations = ExtendedOpenScienceRules.RU_SATED_CITATIONS.mapNotNull {
+                                    InstitutionalCitationCatalog.byId(it)
+                                },
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -316,5 +467,107 @@ private fun SleepStatRow(label: String, value: String, hint: String) {
             color = ct.textPrimary,
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
         )
+    }
+}
+
+@Composable
+private fun RuSatedCard(
+    eval: io.github.dasavarambharadwaj.healthplusplus.insights.rules.InsightEvaluation<ExtendedOpenScienceRules.RuSatedPayload>,
+    satisfaction: Int?,
+    alertness: Int?,
+    onRateSatisfaction: (Int) -> Unit,
+    onRateAlertness: (Int) -> Unit,
+    onLearnMore: () -> Unit,
+) {
+    val ct = LocalHealthChartTokens.current
+    val payload = eval.payload
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = ct.card,
+        modifier = Modifier.fillMaxWidth().testTag("sleep_ru_sated_card"),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text("Ru-SATED Sleep Check", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = ct.textPrimary)
+                    val subtitle = when {
+                        payload == null -> "6-pillar open framework"
+                        payload.totalScore != null -> "${payload.totalScore}/12 across 6 pillars (local)"
+                        else -> "${payload.objectiveScore}/${payload.objectiveMax} objective · ${payload.subjectiveAvailableCount}/2 self-rated"
+                    }
+                    Text(subtitle, fontSize = 12.sp, color = ct.textSecondary)
+                }
+                LearnMoreLink(onClick = onLearnMore)
+            }
+            payload?.pillars?.forEach { pillar ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(pillar.label, fontSize = 13.sp, color = ct.textPrimary)
+                        Text(pillar.detail, fontSize = 11.sp, color = ct.textSecondary)
+                    }
+                    Text(
+                        text = pillar.score?.let { "$it/2" } ?: "—",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ct.textPrimary,
+                    )
+                }
+            }
+            RuSatedRatingRow(
+                label = "Satisfaction (saved locally)",
+                selected = satisfaction,
+                tagPrefix = "ru_sated_sat",
+                onSelect = onRateSatisfaction,
+            )
+            RuSatedRatingRow(
+                label = "Daytime alertness (saved locally)",
+                selected = alertness,
+                tagPrefix = "ru_sated_alert",
+                onSelect = onRateAlertness,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RuSatedRatingRow(
+    label: String,
+    selected: Int?,
+    tagPrefix: String,
+    onSelect: (Int) -> Unit,
+) {
+    val ct = LocalHealthChartTokens.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, fontSize = 12.sp, color = ct.textSecondary)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0 to "Rarely", 1 to "Sometimes", 2 to "Usually").forEach { (value, text) ->
+                val isSelected = selected == value
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("${tagPrefix}_$value")
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(if (isSelected) ct.sleepLight else ct.cardSubtle)
+                        .clickable(role = Role.RadioButton) { onSelect(value) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = text,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) ct.canvas else ct.textPrimary,
+                    )
+                }
+            }
+        }
     }
 }

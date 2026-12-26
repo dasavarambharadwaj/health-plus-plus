@@ -20,6 +20,8 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedR
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
+import io.github.dasavarambharadwaj.healthplusplus.insights.rules.ExtendedOpenScienceRules
+import io.github.dasavarambharadwaj.healthplusplus.insights.rules.InsightEvaluation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,6 +84,11 @@ data class WorkoutDetailUiModel(
     val avgCadence: Int? = null,
     val cadenceUnit: String = "spm",
     val cadenceSeries: List<Double> = emptyList(),
+    // Epic 12: Banister TRIMP & 1-min post-workout HR recovery trend
+    val banisterTrimp: Double? = null,
+    val banisterTrimpLabel: String? = null,
+    val hrRecovery1MinDropBpm: Int? = null,
+    val hrRecoverySummary: String? = null,
 )
 
 sealed interface WorkoutDetailUiState {
@@ -230,6 +237,64 @@ class WorkoutDetailViewModel(
         val cadenceUnit = if (cycleCad.isNotEmpty()) "rpm" else "spm"
         val avgCadence = cadenceSeries.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 
+        // Epic 12: Banister TRIMP (bookkeeping only) & 1-min post-workout HR recovery trend
+        val latestRhr = if (sensorAllowed(RecordTypeCode.RESTING_HEART_RATE)) {
+            runCatching {
+                healthCacheRepository.getRecentRecords(RecordTypeCode.RESTING_HEART_RATE, 1)
+                    .firstOrNull()
+                    ?.let { r ->
+                        RecordPayloadCodec.decode(
+                            io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RestingHeartRatePayload.serializer(),
+                            r.payloadJson,
+                        ).beatsPerMinute.toDouble()
+                    }
+            }.getOrNull()
+        } else null
+        val (resolvedHrMax, _) = TimeSeriesLoader.resolveHrMax(userProfile)
+        val trimpResult = if (hrSamples.size >= 2 && latestRhr != null && resolvedHrMax > latestRhr) {
+            val segments = hrSamples.zipWithNext { a, b ->
+                val dtMin = ((b.timeEpochMs - a.timeEpochMs).coerceIn(1_000L, 120_000L)) / 60_000.0
+                ExtendedOpenScienceRules.HrDurationSegment(dtMin, a.beatsPerMinute.toDouble())
+            }
+            ExtendedOpenScienceRules.evaluateBanisterTrimp(
+                ExtendedOpenScienceRules.BanisterTrimpInput(
+                    workoutId = row.recordId,
+                    segments = segments,
+                    hrRestBpm = latestRhr,
+                    hrMaxBpm = resolvedHrMax.toDouble(),
+                    biologicalSex = userProfile.biologicalSex,
+                ),
+            ) as? InsightEvaluation.Computed
+        } else null
+
+        val postHrRows = if (sensorAllowed(RecordTypeCode.HEART_RATE)) {
+            runCatching {
+                healthCacheRepository.getRecordsInRange(
+                    RecordTypeCode.HEART_RATE,
+                    row.endTimeEpochMs,
+                    row.endTimeEpochMs + 120_000L,
+                )
+            }.getOrDefault(emptyList())
+        } else emptyList()
+        val postHrPoints = postHrRows.flatMap { r ->
+            runCatching { RecordPayloadCodec.decode(HeartRatePayload.serializer(), r.payloadJson).samples }
+                .getOrDefault(emptyList())
+        }.map { ExtendedOpenScienceRules.HrSamplePoint(it.timeEpochMs, it.beatsPerMinute.toDouble()) }
+        val peakBpm = hrSeriesBpm.maxOrNull()
+        val hrrEval = ExtendedOpenScienceRules.evaluateHrRecovery1Min(
+            ExtendedOpenScienceRules.HrRecoveryInput(
+                workoutId = row.recordId,
+                endEpochMs = row.endTimeEpochMs,
+                peakBpm = peakBpm,
+                postWorkoutSamples = postHrPoints,
+            ),
+        )
+        val hrrDrop = (hrrEval as? InsightEvaluation.Computed)?.payload?.dropBpm?.roundToInt()
+        val hrrSummary = when (hrrEval) {
+            is InsightEvaluation.Computed -> hrrEval.result.summaryText
+            is InsightEvaluation.InsufficientData -> hrrEval.detail
+        }
+
         return WorkoutDetailUiState.Loaded(
             buildModel(
                 row = row,
@@ -240,6 +305,10 @@ class WorkoutDetailViewModel(
                 avgCadence = avgCadence,
                 cadenceUnit = cadenceUnit,
                 cadenceSeries = cadenceSeries,
+                banisterTrimp = trimpResult?.payload?.trimp,
+                banisterTrimpLabel = trimpResult?.payload?.constantsLabel,
+                hrRecovery1MinDropBpm = hrrDrop,
+                hrRecoverySummary = hrrSummary,
             ),
         )
     }
@@ -253,6 +322,10 @@ class WorkoutDetailViewModel(
         avgCadence: Int?,
         cadenceUnit: String,
         cadenceSeries: List<Double>,
+        banisterTrimp: Double? = null,
+        banisterTrimpLabel: String? = null,
+        hrRecovery1MinDropBpm: Int? = null,
+        hrRecoverySummary: String? = null,
     ): WorkoutDetailUiModel {
         val durationMs = (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L)
         val lapsMeters = payload.laps.mapNotNull { it.lengthMeters }.filter { it > 0.0 }.sum()
@@ -335,6 +408,10 @@ class WorkoutDetailViewModel(
             avgCadence = avgCadence,
             cadenceUnit = cadenceUnit,
             cadenceSeries = cadenceSeries,
+            banisterTrimp = banisterTrimp,
+            banisterTrimpLabel = banisterTrimpLabel,
+            hrRecovery1MinDropBpm = hrRecovery1MinDropBpm,
+            hrRecoverySummary = hrRecoverySummary,
         )
     }
 

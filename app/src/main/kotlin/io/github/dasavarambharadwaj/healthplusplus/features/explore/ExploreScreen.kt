@@ -41,7 +41,11 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpa
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.payload
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.summaryText
+import io.github.dasavarambharadwaj.healthplusplus.insights.rules.InsightEvaluation
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
+import java.util.Locale
 
 /**
  * Calm, open-canvas Stage 1 & Stage 2 `Explore` screen combining the vibrant V1 lens stack
@@ -107,6 +111,61 @@ fun ExploreScreen(
                         onOpenSleep = onOpenSleep,
                         onOpenSeries = onOpenSeries,
                     )
+                }
+            }
+
+            // Epic 12: Rough estimates section rendered ONLY when user explicitly opted in (default OFF)
+            val huntEval = insightSnapshot?.huntFitnessAge
+            val uthEval = insightSnapshot?.uthVo2MaxRatio
+            if (huntEval != null || (uthEval is InsightEvaluation.Computed)) {
+                item(key = "explore_rough_estimates") {
+                    Surface(
+                        shape = RoundedCornerShape(HealthRadii.Large),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("explore_rough_estimates_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "ROUGH ESTIMATES · OPT-IN ONLY",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.inkSecondary,
+                            )
+                            huntEval?.let { ev ->
+                                val p = ev.payload
+                                Text(
+                                    text = if (p != null) {
+                                        "HUNT Fitness Age: ~${p.fitnessAgeYears} yrs (est. ${String.format(Locale.US, "%.1f", p.estimatedVo2Peak)} mL/kg/min)"
+                                    } else {
+                                        "HUNT Fitness Age: needs inputs"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = ev.summaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                            if (uthEval is InsightEvaluation.Computed) {
+                                Text(
+                                    text = "Uth VO2max ratio: ~${String.format(Locale.US, "%.1f", uthEval.payload.estimatedVo2Max)} mL/kg/min",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = uthEval.summaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

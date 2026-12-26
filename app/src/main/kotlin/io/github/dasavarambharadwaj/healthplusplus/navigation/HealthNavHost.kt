@@ -100,6 +100,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherP
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.AppStateRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RuSatedCheckInRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncChangeNotifier
 import kotlinx.coroutines.flow.first
 import java.time.ZoneId
@@ -141,6 +142,7 @@ fun HealthNavHost(
     onInternalDeepLinkHandled: () -> Unit = {},
     clockEpochMs: () -> Long = System::currentTimeMillis,
     zoneId: ZoneId = ZoneId.systemDefault(),
+    ruSatedCheckInRepository: RuSatedCheckInRepository? = null,
 ) {
     val todayViewModel: TodayViewModel = viewModel(
         key = "today_view_model",
@@ -412,6 +414,9 @@ fun HealthNavHost(
                     dispatchers = dispatchers,
                     onBack = { navController.popBackStack() },
                     zoneId = zoneId,
+                    insightSnapshot = insightSnapshot,
+                    ruSatedCheckInRepository = ruSatedCheckInRepository,
+                    clockEpochMs = clockEpochMs,
                 )
             }
             composable(
@@ -538,6 +543,9 @@ fun HealthNavHost(
                     },
                     onReopenOnboarding = onReopenOnboarding,
                     onOpenRationale = onOpenRationale,
+                    onSetShowRoughEstimates = youViewModel::setShowRoughEstimates,
+                    onAdjustWaistCm = youViewModel::adjustWaistCm,
+                    onAdjustHuntActivityIndex = youViewModel::adjustHuntActivityIndex,
                 )
             }
             composable(HealthRoutes.SYNC_DIAGNOSTICS) {

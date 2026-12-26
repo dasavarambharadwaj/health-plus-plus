@@ -40,6 +40,7 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHeal
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.SparklineCanvas
+import java.util.Locale
 
 /**
  * Basic raw workout detail destination resolved by `healthplusplus://workout/{encodedId}`
@@ -291,6 +292,61 @@ private fun WorkoutDetailContent(workout: WorkoutDetailUiModel) {
             }
         }
         // Adaptive Power & Cadence Strip (only when sensors recorded!)
+        if (workout.banisterTrimp != null || workout.hrRecovery1MinDropBpm != null || workout.hrRecoverySummary != null) {
+            item(key = "e12_trimp_hrr") {
+                Surface(
+                    shape = RoundedCornerShape(HealthRadii.Large),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().testTag("workout_e12_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            workout.banisterTrimp?.let { trimp ->
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("BANISTER TRIMP", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                                    Text(
+                                        String.format(Locale.US, "%.1f", trimp),
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    )
+                                    Text(
+                                        "Workload bookkeeping (${workout.banisterTrimpLabel ?: "standard"})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkSecondary,
+                                    )
+                                }
+                            }
+                            workout.hrRecovery1MinDropBpm?.let { drop ->
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("1-MIN HR RECOVERY", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                                    Text(
+                                        "$drop bpm",
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    )
+                                    Text(
+                                        "Personal trend · no pass/fail",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkSecondary,
+                                    )
+                                }
+                            }
+                        }
+                        workout.hrRecoverySummary?.let { note ->
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         if (workout.avgPowerWatts != null || workout.avgCadence != null) {
             item(key = "power_cadence") {
                 Row(

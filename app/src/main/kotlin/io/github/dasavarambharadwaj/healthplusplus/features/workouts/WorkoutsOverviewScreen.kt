@@ -49,7 +49,9 @@ import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2Insigh
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceBottomSheetHost
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceDisclosureUi
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.payload
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.summaryText
 import io.github.dasavarambharadwaj.healthplusplus.insights.citations.InstitutionalCitationCatalog
+import io.github.dasavarambharadwaj.healthplusplus.insights.rules.ExtendedOpenScienceRules
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -234,6 +236,106 @@ fun WorkoutsOverviewScreen(
                     )
                 }
 
+                // Epic 12: Training load bookkeeping (CTL/ATL/TSB) & Foster weekly variety check
+                val ffEval = snapshot?.fitnessFatigue
+                if (ffEval != null) {
+                    item(key = "wk_load_bookkeeping") {
+                        val ff = ffEval.payload
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = ct.card,
+                            modifier = Modifier.fillMaxWidth().testTag("workouts_load_bookkeeping_card"),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Training load bookkeeping", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ct.textPrimary)
+                                    LearnMoreLink(
+                                        onClick = {
+                                            activeEvidence = EvidenceDisclosureUi(
+                                                title = "Banister TRIMP & CTL / ATL / TSB",
+                                                ruleId = ExtendedOpenScienceRules.FITNESS_FATIGUE_FORM_ID.value,
+                                                summaryText = ffEval.summaryText,
+                                                caveatText = "Workload bookkeeping only using generic 42d/7d decay constants. Equates all modalities and excludes life stress/sleep — does not predict injury or race readiness.",
+                                                citations = ExtendedOpenScienceRules.FITNESS_FATIGUE_CITATIONS.mapNotNull {
+                                                    InstitutionalCitationCatalog.byId(it)
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                                if (ff != null) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        LoadMetricPill("CTL (42d)", String.format(Locale.US, "%.1f", ff.latest.ctl), Modifier.weight(1f))
+                                        LoadMetricPill("ATL (7d)", String.format(Locale.US, "%.1f", ff.latest.atl), Modifier.weight(1f))
+                                        val sign = if (ff.latest.tsb >= 0.0) "+" else ""
+                                        LoadMetricPill("TSB", "$sign${String.format(Locale.US, "%.1f", ff.latest.tsb)}", Modifier.weight(1f))
+                                    }
+                                    Text(
+                                        text = "Banister TRIMP bookkeeping · not injury/readiness prediction",
+                                        fontSize = 11.sp,
+                                        color = ct.textSecondary,
+                                    )
+                                } else {
+                                    Text(ffEval.summaryText, fontSize = 12.sp, color = ct.textSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val fosterEval = snapshot?.fosterMonotony
+                if (fosterEval != null) {
+                    item(key = "wk_variety_check") {
+                        val f = fosterEval.payload
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = ct.card,
+                            modifier = Modifier.fillMaxWidth().testTag("workouts_variety_check_card"),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Weekly variety check", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ct.textPrimary)
+                                    LearnMoreLink(
+                                        onClick = {
+                                            activeEvidence = EvidenceDisclosureUi(
+                                                title = "Foster Monotony & Strain",
+                                                ruleId = ExtendedOpenScienceRules.FOSTER_MONOTONY_STRAIN_ID.value,
+                                                summaryText = fosterEval.summaryText,
+                                                caveatText = "Descriptive load-distribution heuristic only. Rest days skew SD and empirical studies show mixed injury links — zero injury alarms.",
+                                                citations = ExtendedOpenScienceRules.FOSTER_MONOTONY_CITATIONS.mapNotNull {
+                                                    InstitutionalCitationCatalog.byId(it)
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                                if (f != null && f.monotony != null && f.strain != null) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        LoadMetricPill("Monotony", String.format(Locale.US, "%.1f", f.monotony), Modifier.weight(1f))
+                                        LoadMetricPill("Strain", String.format(Locale.US, "%.0f", f.strain), Modifier.weight(1f))
+                                        LoadMetricPill("7d (${f.sourceTag})", String.format(Locale.US, "%.0f", f.weeklyTotal), Modifier.weight(1f))
+                                    }
+                                    Text(
+                                        text = "Descriptive distribution check · no injury-risk alarm",
+                                        fontSize = 11.sp,
+                                        color = ct.textSecondary,
+                                    )
+                                } else {
+                                    Text(fosterEval.summaryText, fontSize = 12.sp, color = ct.textSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val grouped = loaded.sessions.groupBy { it.groupLabel }
                 if (grouped.isEmpty()) {
                     item(key = "wk_empty") {
@@ -396,6 +498,27 @@ private fun GoogleExerciseRow(
             } else {
                 Text("›", fontSize = 20.sp, color = ct.textSecondary)
             }
+        }
+    }
+}
+
+@Composable
+private fun LoadMetricPill(label: String, value: String, modifier: Modifier = Modifier) {
+    val ct = LocalHealthChartTokens.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = ct.cardSubtle,
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(label, fontSize = 10.sp, color = ct.textSecondary)
+            Text(
+                text = value,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ct.textPrimary,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+            )
         }
     }
 }
