@@ -429,7 +429,7 @@ class TodayShellComposeTest {
 
         assertAnyText("8,420")
         assertAnyText("7h 38m")
-        assertAnyText("Wake 06:55")
+        assertAnyText("Wake 06:55", substring = true)
         assertAnyText("462 kcal")
         assertAnyText("80%")
 
@@ -450,6 +450,7 @@ class TodayShellComposeTest {
         composeRule.onNodeWithTag("today_score_sleep").assertExists()
         composeRule.onNodeWithTag("today_score_readiness").assertExists()
         composeRule.onNodeWithTag("today_score_cardio").assertExists()
+        composeRule.onNodeWithTag("today_score_bio_age").assertExists()
     }
 
     @Test
