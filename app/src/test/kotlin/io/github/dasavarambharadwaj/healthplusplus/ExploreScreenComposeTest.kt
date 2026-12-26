@@ -109,7 +109,7 @@ class ExploreScreenComposeTest {
             .performScrollToNode(hasTestTag("explore_metric_steps"))
         assertTextExists("1,800 steps")
         assertTextExists("18 records", substring = true)
-        assertTextExists("com.fitbit.FitbitMobile · Fitbit Air · Automatic recording · +2 sources")
+        assertTextExists("com.fitbit.FitbitMobile · Fitbit Air · Auto-tracked · +2 sources")
 
         // Granted type with 0 rows shows calm empty copy and em dash.
         composeRule.onNodeWithTag("explore_list")
@@ -123,13 +123,13 @@ class ExploreScreenComposeTest {
         composeRule.onNodeWithTag("explore_metric_heart_rate")
             .assertTextContains("Raw value unavailable", substring = true)
         composeRule.onNodeWithTag("explore_metric_heart_rate")
-            .assertTextContains("com.bad.source · Phone · Active recording", substring = true)
+            .assertTextContains("com.bad.source · Phone · Recorded actively", substring = true)
 
         // Missing device metadata omits device segment cleanly.
         composeRule.onNodeWithTag("explore_list")
             .performScrollToNode(hasTestTag("explore_metric_resting_heart_rate"))
         composeRule.onNodeWithTag("explore_metric_resting_heart_rate")
-            .assertTextContains("com.manual.app · Confirmed manually", substring = true)
+            .assertTextContains("com.manual.app · Manual entry", substring = true)
 
         // Tap Steps to open detail sheet with provenance rollup and limit=15 recent entries.
         composeRule.onNodeWithTag("explore_list")
@@ -141,7 +141,7 @@ class ExploreScreenComposeTest {
         composeRule.onNodeWithTag("explore_detail_entry_15").assertDoesNotExist()
         // Appears in the provenance rollup and on the odd-indexed recent entries.
         val samsungNodes = composeRule.onAllNodesWithText(
-            "com.samsung.android.shealth · Watch · Automatic recording",
+            "com.samsung.android.shealth · Watch · Auto-tracked",
             useUnmergedTree = true,
         ).fetchSemanticsNodes()
         assertTrue("Expected provenance in rollup and recent entries, found ${samsungNodes.size}", samsungNodes.size >= 2)

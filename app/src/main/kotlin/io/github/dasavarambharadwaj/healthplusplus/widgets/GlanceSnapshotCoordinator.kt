@@ -78,10 +78,16 @@ class GlanceSnapshotCoordinator(
             runCatching {
                 RecordPayloadCodec.decode(ExerciseSessionPayload.serializer(), row.payloadJson).title
             }.getOrNull()?.takeIf(String::isNotBlank) ?: "Workout"
-        } ?: "No workout cached"
+        } ?: "No workouts yet"
         val workoutDuration = recentWorkout?.let { row ->
-            val min = ((row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L) / 60_000L)
-            "${min}m"
+            val min = ((row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L) / 60_000L).toInt()
+            val h = min / 60
+            val m = min % 60
+            when {
+                h > 0 && m > 0 -> "${h}h ${m}m"
+                h > 0 -> "${h}h"
+                else -> "${m}m"
+            }
         } ?: ""
 
         val nextPlanned = today?.trackRows?.firstOrNull { it.style == TodayTrackRowStyle.PLANNED }
@@ -89,11 +95,11 @@ class GlanceSnapshotCoordinator(
 
         return GlanceDashboardSnapshot(
             stepsText = metricText(TodayMetricCatalog.KEY_STEPS),
-            mvpaText = insights?.mvpaWeekly?.payload?.let { "${it.equivalentMinutes.roundToInt()} eq.m" } ?: "—",
+            mvpaText = insights?.mvpaWeekly?.payload?.let { "${it.equivalentMinutes.roundToInt()} min/wk" } ?: "—",
             activeKcalText = metricText(TodayMetricCatalog.KEY_ACTIVE_BURN),
             sleepDurationText = metricText(TodayMetricCatalog.KEY_SLEEP),
-            sleepEffText = insights?.sleepEfficiency?.payload?.let { "${it.efficiencyPct.roundToInt()}% eff" } ?: "No eff",
-            recoveryCountText = insights?.recoverySummary?.payload?.let { "${it.inRangeCount}/${it.availableCount} in range" } ?: "Building",
+            sleepEffText = insights?.sleepEfficiency?.payload?.let { "${it.efficiencyPct.roundToInt()}% efficiency" } ?: "—",
+            recoveryCountText = insights?.recoverySummary?.payload?.let { "${it.inRangeCount}/${it.availableCount} in range" } ?: "—",
             hrvText = metricText(TodayMetricCatalog.KEY_HRV),
             rhrText = metricText(TodayMetricCatalog.KEY_RESTING_HR),
             latestWorkoutTitle = workoutTitle,

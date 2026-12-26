@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,19 +16,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,17 +42,23 @@ import androidx.compose.ui.unit.sp
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
+import io.github.dasavarambharadwaj.healthplusplus.features.common.FriendlyLabels
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemeMode
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.StoredThemeSeed
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.BiologicalSex
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Locked **`V2` — Interactive My Device & Data Dashboard** (`E10`).
- * Preserves existing test tags (`you_open_diagnostics`, `you_reopen_onboarding`, `you_open_rationale`)
- * while wiring live theme swatches, AMOLED/Dynamic switches, optional profile unlocking `E02` rules,
- * routine targets feeding `Today's Track`, connected source chips, and offline JSON/CSV export.
+ * Calm matte **`You`** Hub (`E10` + `E11`):
+ * - Both top rings are **interactive** (`Permissions` → manage permissions/onboarding;
+ *   `Insights Unlocked` → scrolls smoothly to your on-device profile!).
+ * - Zero raw package dumps — friendly app chips via [FriendlyLabels.appLabel].
+ * - Single grouped menu card for Sync Diagnostics, Onboarding & Permissions, and Privacy Rationale
+ *   (preserving `you_open_diagnostics`, `you_reopen_onboarding`, `you_open_rationale`).
+ * - Fully theme-aware in Light, Dark, AMOLED, Dynamic, and all 4 seed palettes.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun YouScreen(
     state: YouUiState,
@@ -68,6 +78,9 @@ fun YouScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHealthColors.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     Surface(
         modifier = modifier
             .fillMaxSize()
@@ -75,6 +88,7 @@ fun YouScreen(
         color = MaterialTheme.colorScheme.background,
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = HealthSpacing.CompactHorizontalMargin,
@@ -92,10 +106,13 @@ fun YouScreen(
                 )
             }
 
-            // Privacy Shield (calm matte surface, zero gradient)
+            // Privacy Shield (clickable → Privacy & Data Rationale)
             item(key = "privacy_shield") {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(HealthRadii.Large))
+                        .clickable(role = Role.Button, onClick = onOpenRationale),
                     shape = RoundedCornerShape(HealthRadii.Large),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
@@ -113,23 +130,24 @@ fun YouScreen(
                         ) {
                             Text("✓", color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "100% On-Device · Read-Only",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "Zero network permission · OS device lock",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "No internet permission · No uploads · Tap for details",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = colors.inkSecondary,
                             )
                         }
+                        Text("›", fontSize = 18.sp, color = colors.inkSecondary)
                     }
                 }
             }
 
-            // Live 2-up Rings (Permissions + E02 Rules)
+            // Interactive 2-up Live Rings
             item(key = "live_rings") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -137,22 +155,36 @@ fun YouScreen(
                 ) {
                     ProgressRingCard(
                         title = "Permissions",
+                        actionHint = "Manage ›",
                         valueText = "${state.grantedCount}/${state.totalCatalogCount}",
                         fraction = if (state.totalCatalogCount > 0) state.grantedCount.toFloat() / state.totalCatalogCount else 0f,
                         ringColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
+                        onClick = onReopenOnboarding,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("you_permissions_ring"),
                     )
                     ProgressRingCard(
-                        title = "E02 Rules",
+                        title = "Insights",
+                        actionHint = if (state.unlockedRuleCount < state.totalRuleCount) "Set profile ›" else "Active ›",
                         valueText = "${state.unlockedRuleCount}/${state.totalRuleCount}",
                         fraction = state.unlockedRuleCount.toFloat() / state.totalRuleCount,
-                        ringColor = if (state.unlockedRuleCount >= state.totalRuleCount) Color(0xFF69E693) else Color(0xFFFFCA3A),
-                        modifier = Modifier.weight(1f).testTag("you_rules_ring"),
+                        ringColor = if (state.unlockedRuleCount >= state.totalRuleCount) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.tertiary
+                        },
+                        onClick = {
+                            scope.launch { listState.animateScrollToItem(3) }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("you_rules_ring"),
                     )
                 }
             }
 
-            // Theme Swatches + AMOLED + Light + Dynamic
+            // Appearance & Theme
             item(key = "theme_card") {
                 val pref = state.themePreference
                 Surface(
@@ -162,14 +194,17 @@ fun YouScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "LIVE THEME & MODE",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                            color = colors.inkSecondary,
+                            text = "Appearance",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             listOf(
                                 StoredThemeSeed.SAGE to Color(0xFF678D52),
                                 StoredThemeSeed.OCEAN to Color(0xFF2B7BA8),
@@ -179,17 +214,29 @@ fun YouScreen(
                                 val selected = !pref.useDynamicColor && pref.seed == seed
                                 Box(
                                     modifier = Modifier
-                                        .size(32.dp)
+                                        .size(44.dp)
                                         .testTag("you_swatch_${seed.name.lowercase()}")
                                         .clip(CircleShape)
-                                        .background(swatchColor)
-                                        .border(
-                                            width = if (selected) 3.dp else 0.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                            shape = CircleShape,
-                                        )
                                         .clickable(role = Role.Button) { onSelectSeed(seed) },
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor)
+                                            .border(
+                                                width = if (selected) 3.dp else 0.dp,
+                                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                                shape = CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (selected) {
+                                            Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        }
+                                    }
+                                }
                             }
                         }
                         SettingSwitchRow(
@@ -217,12 +264,13 @@ fun YouScreen(
                                             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         )
                                         .clickable(role = Role.Tab) { onSetThemeMode(mode) }
-                                        .padding(vertical = 8.dp),
+                                        .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = label,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                     )
@@ -233,7 +281,7 @@ fun YouScreen(
                 }
             }
 
-            // Optional On-Device Profile (Live unlocks 30/33 -> 33/33)
+            // Optional On-Device Profile
             item(key = "profile_card") {
                 Surface(
                     shape = RoundedCornerShape(HealthRadii.Large),
@@ -245,13 +293,13 @@ fun YouScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "OPTIONAL PROFILE (ON-DEVICE)",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                            color = colors.inkSecondary,
+                            text = "Personal profile (optional, on-device)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         StepperRow(
                             label = "Age",
-                            valueText = state.profile.ageYears?.let { "$it y" } ?: "Unset",
+                            valueText = state.profile.ageYears?.let { "$it y" } ?: "Not set",
                             onMinus = { onAdjustAge(-1) },
                             onPlus = { onAdjustAge(1) },
                         )
@@ -260,7 +308,11 @@ fun YouScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Ref sex (norms)", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+                            Text(
+                                text = "Reference sex",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 SexPill("Off", state.profile.biologicalSex == null) { onSetBiologicalSex(null) }
                                 SexPill("M", state.profile.biologicalSex == BiologicalSex.MALE) { onSetBiologicalSex(BiologicalSex.MALE) }
@@ -268,7 +320,7 @@ fun YouScreen(
                             }
                         }
                         SettingSwitchRow(
-                            label = "Diabetes context targets",
+                            label = "Glucose target context",
                             checked = state.profile.diabetesContext,
                             onCheckedChange = onSetDiabetesContext,
                         )
@@ -276,7 +328,7 @@ fun YouScreen(
                 }
             }
 
-            // Routine Targets -> Today's Track
+            // Daily goals & bedtime
             item(key = "routines_card") {
                 Surface(
                     shape = RoundedCornerShape(HealthRadii.Large),
@@ -288,9 +340,9 @@ fun YouScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "LOCAL ROUTINES → TODAY'S TRACK",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                            color = colors.inkSecondary,
+                            text = "Daily goals & bedtime",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         StepperRow(
                             label = "Steps target",
@@ -299,7 +351,7 @@ fun YouScreen(
                             onPlus = { onAdjustStepsTarget(500) },
                         )
                         StepperRow(
-                            label = "Bedtime routine",
+                            label = "Bedtime goal",
                             valueText = String.format(Locale.US, "%02d:00", state.bedtimeHour),
                             onMinus = { onAdjustBedtimeHour(-1) },
                             onPlus = { onAdjustBedtimeHour(1) },
@@ -320,58 +372,84 @@ fun YouScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "SOURCES & OFFLINE EXPORT",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                            color = colors.inkSecondary,
+                            text = "Connected sources",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         if (state.connectedSources.isEmpty()) {
                             Text(
-                                text = "No synced app origins cached yet.",
+                                text = "No synced source apps yet.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.inkSecondary,
                             )
                         } else {
-                            Text(
-                                text = state.connectedSources.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                state.connectedSources.map(FriendlyLabels::appLabel).distinct().forEach { appName ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(percent = 50))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            text = appName,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onExportJson, modifier = Modifier.weight(1f).testTag("you_export_json")) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(onClick = onExportJson, modifier = Modifier.weight(1f)) {
                                 Text("Export JSON")
                             }
-                            OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f).testTag("you_export_csv")) {
+                            Button(onClick = onExportCsv, modifier = Modifier.weight(1f)) {
                                 Text("Export CSV")
                             }
                         }
                         state.exportStatusMessage?.let { msg ->
-                            Text(text = msg, style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                            Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
             }
 
-            // Preserved Stage 1 Entry Points
+            // Compact grouped Settings menu (preserves existing test tags without duplicate giant buttons)
             item(key = "controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onOpenDiagnostics,
-                        modifier = Modifier.fillMaxWidth().testTag("you_open_diagnostics"),
-                    ) {
-                        Text("Open Sync Diagnostics")
-                    }
-                    OutlinedButton(
-                        onClick = onReopenOnboarding,
-                        modifier = Modifier.fillMaxWidth().testTag("you_reopen_onboarding"),
-                    ) {
-                        Text("Review Onboarding & Permissions")
-                    }
-                    OutlinedButton(
-                        onClick = onOpenRationale,
-                        modifier = Modifier.fillMaxWidth().testTag("you_open_rationale"),
-                    ) {
-                        Text("Privacy & Data Rationale")
+                Surface(
+                    shape = RoundedCornerShape(HealthRadii.Large),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        MenuRow(
+                            title = "Sync diagnostics",
+                            subtitle = "Last sync, quotas & cache counts",
+                            testTag = "you_open_diagnostics",
+                            onClick = onOpenDiagnostics,
+                        )
+                        HorizontalDivider(color = colors.borderSubtle, modifier = Modifier.padding(horizontal = 14.dp))
+                        MenuRow(
+                            title = "Review onboarding & permissions",
+                            subtitle = "Battery settings & Health Connect grants",
+                            testTag = "you_reopen_onboarding",
+                            onClick = onReopenOnboarding,
+                        )
+                        HorizontalDivider(color = colors.borderSubtle, modifier = Modifier.padding(horizontal = 14.dp))
+                        MenuRow(
+                            title = "Privacy & data rationale",
+                            subtitle = "How local read-only access works",
+                            testTag = "you_open_rationale",
+                            onClick = onOpenRationale,
+                        )
                     }
                 }
             }
@@ -380,24 +458,53 @@ fun YouScreen(
 }
 
 @Composable
+private fun MenuRow(
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalHealthColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+        }
+        Text("›", fontSize = 20.sp, color = colors.inkSecondary)
+    }
+}
+
+@Composable
 private fun ProgressRingCard(
     title: String,
+    actionHint: String,
     valueText: String,
     fraction: Float,
     ringColor: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
     Surface(
         shape = RoundedCornerShape(HealthRadii.Large),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(HealthRadii.Large))
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
             Box(contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.size(64.dp)) {
                     val stroke = Stroke(width = 12f, cap = StrokeCap.Round)
@@ -412,15 +519,12 @@ private fun ProgressRingCard(
                 }
                 Text(
                     text = valueText,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = LocalHealthColors.current.inkSecondary,
-            )
+            Text(title, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+            Text(actionHint, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -428,11 +532,18 @@ private fun ProgressRingCard(
 @Composable
 private fun SettingSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
@@ -444,16 +555,34 @@ private fun StepperRow(label: String, valueText: String, onMinus: () -> Unit, on
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onMinus, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                Text("−")
-            }
-            Text(valueText, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold))
-            OutlinedButton(onClick = onPlus, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                Text("+")
-            }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CircularStepperButton("−", onMinus)
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            CircularStepperButton("+", onPlus)
         }
+    }
+}
+
+@Composable
+private fun CircularStepperButton(symbol: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(symbol, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -464,12 +593,13 @@ private fun SexPill(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(percent = 50))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else LocalHealthColors.current.inkSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         )
     }
 }

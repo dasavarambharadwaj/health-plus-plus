@@ -360,10 +360,10 @@ class TodayShellComposeTest {
             onReopenOnboarding = { onboardingClicks += 1 },
         )
 
-        composeRule.onNodeWithTag("today_title").assertTextEquals("Today")
+        composeRule.onNodeWithTag("today_title").assertTextEquals("Overview")
         composeRule.onNodeWithTag("today_date_label").assertTextEquals("Sat, Dec 19")
         composeRule.onNodeWithTag("today_edit_button").assertTextContains("Edit (11)")
-        composeRule.onNodeWithTag("bottom_tab_today").assertTextEquals("Today")
+        composeRule.onNodeWithTag("bottom_tab_today").assertTextEquals("Overview")
         composeRule.onNodeWithTag("bottom_tab_explore").assertTextEquals("Explore")
         composeRule.onNodeWithTag("bottom_tab_you").assertTextEquals("You")
         assertTrue(
@@ -381,7 +381,7 @@ class TodayShellComposeTest {
         waitForTag("explore_screen")
         assertAnyText("Explore")
         composeRule.onNodeWithTag("today_edit_panel").assertDoesNotExist()
-        composeRule.onNodeWithTag("bottom_tab_today").assertTextEquals("Today")
+        composeRule.onNodeWithTag("bottom_tab_today").assertTextEquals("Overview")
 
         composeRule.onNodeWithTag("bottom_tab_you").performClick()
         waitForTag("you_screen")
@@ -570,7 +570,7 @@ class TodayShellComposeTest {
         assertAnyText("Planned workout: Evening Yoga")
         assertAnyText("Duration: 45 min")
         assertAnyText("Notes: Wind down")
-        assertAnyText("Source: com.example.planner", substring = true)
+        assertAnyText("Source: Planner", substring = true)
         composeRule.onNodeWithTag("today_open_workout_detail").assertDoesNotExist()
     }
 
@@ -580,7 +580,7 @@ class TodayShellComposeTest {
         scrollToTrackRow("today_track_row_recorded_workout_workout-1")
         composeRule.onNodeWithTag("today_track_row_recorded_workout_workout-1").performSemanticsAction(SemanticsActions.OnClick)
         waitForTag("today_detail_sheet", useUnmergedTree = true)
-        composeRule.onNodeWithText("Source: com.example.run · RunCo Runner · Method: Active recording", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Source: Run · RunCo Runner", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("today_open_workout_detail", useUnmergedTree = true)
             .assertExists()
             .performSemanticsAction(SemanticsActions.OnClick)
@@ -590,10 +590,10 @@ class TodayShellComposeTest {
         composeRule.onNodeWithTag("workout_detail_title").assertTextEquals("Morning Run")
         composeRule.onNodeWithText("30 min").assertExists()
         composeRule.onNodeWithText("5 km").assertExists()
-        composeRule.onNodeWithText("Raw session details").assertExists()
+        composeRule.onNodeWithText("Session summary").assertExists()
         composeRule.onNodeWithText("Start: Dec 19, 07:30").assertExists()
         composeRule.onNodeWithText("Duration: 30 min").assertExists()
-        composeRule.onNodeWithText("Exercise type code: 56").assertExists()
+        composeRule.onNodeWithText("Type: Run").assertExists()
         composeRule.onNodeWithText("Notes: Easy loop").assertExists()
         composeRule.onNodeWithText("Lap distance: 5 km").assertExists()
         composeRule.onNodeWithTag("workout_detail_list")

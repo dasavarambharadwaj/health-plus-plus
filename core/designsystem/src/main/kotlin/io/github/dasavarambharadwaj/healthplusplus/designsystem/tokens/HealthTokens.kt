@@ -1,7 +1,7 @@
 package io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -325,7 +325,7 @@ internal object HealthSeedPalettes {
     }
 }
 
-val LocalHealthColors = staticCompositionLocalOf {
+val LocalHealthColors = compositionLocalOf {
     val p = HealthSeedPalettes.SageLight
     HealthExtendedColors(
         surfaceBase = p.surfaceBase,
@@ -339,7 +339,7 @@ val LocalHealthColors = staticCompositionLocalOf {
     )
 }
 
-val LocalHealthFocusColors = staticCompositionLocalOf { HealthFocusPalettes.Dark }
+val LocalHealthFocusColors = compositionLocalOf { HealthFocusPalettes.Dark }
 
 /**
  * Calm matte Google Health-inspired chart & chrome colors (`E11`).
@@ -406,4 +406,4 @@ val LightHealthChartTokens = HealthChartTokens(
     divider = Color(0xFFDADCE0),
 )
 
-val LocalHealthChartTokens = staticCompositionLocalOf { HealthChartTokens() }
+val LocalHealthChartTokens = compositionLocalOf { HealthChartTokens() }

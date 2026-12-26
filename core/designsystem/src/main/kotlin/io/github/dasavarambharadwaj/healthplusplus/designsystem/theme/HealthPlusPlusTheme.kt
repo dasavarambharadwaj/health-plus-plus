@@ -14,6 +14,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthExtendedColors
@@ -110,58 +111,74 @@ fun HealthPlusPlusTheme(
         if (isDark) palette.toDarkColorScheme(amoled = isAmoled) else palette.toLightColorScheme()
     }
 
-    val colorScheme = if (isAmoled) {
-        baseScheme.copy(
-            background = HealthSeedPalettes.AmoledSurface,
-            surface = HealthSeedPalettes.AmoledSurface,
-            surfaceContainerLowest = HealthSeedPalettes.AmoledSurface,
-            surfaceContainerLow = HealthSeedPalettes.AmoledSurface,
-        )
-    } else {
-        baseScheme
+    val colorScheme = remember(baseScheme, isAmoled) {
+        if (isAmoled) {
+            baseScheme.copy(
+                background = HealthSeedPalettes.AmoledSurface,
+                surface = HealthSeedPalettes.AmoledSurface,
+                surfaceContainerLowest = HealthSeedPalettes.AmoledSurface,
+                surfaceContainerLow = HealthSeedPalettes.AmoledSurface,
+                surfaceContainer = HealthSeedPalettes.AmoledSurface,
+            )
+        } else {
+            baseScheme
+        }
     }
 
-    val extendedColors = HealthExtendedColors(
-        surfaceBase = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
-        surfaceContainer = colorScheme.surfaceContainer,
-        surfaceContainerHigh = colorScheme.surfaceContainerHigh,
-        primarySoft = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            colorScheme.primary.copy(alpha = 0.72f)
-        } else {
-            palette.primarySoft
-        },
-        trackBg = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            colorScheme.surfaceContainerHigh
-        } else {
-            palette.trackBg
-        },
-        inkPrimary = colorScheme.onBackground,
-        inkSecondary = colorScheme.onSurfaceVariant,
-        borderSubtle = colorScheme.outlineVariant,
-    )
+    val extendedColors = remember(colorScheme, palette, useDynamicColor, isAmoled) {
+        HealthExtendedColors(
+            surfaceBase = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
+            surfaceContainer = colorScheme.surfaceContainer,
+            surfaceContainerHigh = colorScheme.surfaceContainerHigh,
+            primarySoft = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                colorScheme.primary.copy(alpha = 0.72f)
+            } else {
+                palette.primarySoft
+            },
+            trackBg = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                colorScheme.surfaceContainerHigh
+            } else {
+                palette.trackBg
+            },
+            inkPrimary = colorScheme.onBackground,
+            inkSecondary = colorScheme.onSurfaceVariant,
+            borderSubtle = colorScheme.outlineVariant,
+        )
+    }
 
+    // Derive Today's surfaces & pills from colorScheme so seed/dynamic/Light/Dark/AMOLED ALL apply!
     val baseFocusColors = if (isDark) HealthFocusPalettes.Dark else HealthFocusPalettes.Light
-    val focusColors = if (isAmoled) {
-        baseFocusColors.copy(background = HealthSeedPalettes.AmoledSurface)
-    } else {
-        baseFocusColors
+    val focusColors = remember(baseFocusColors, colorScheme, isAmoled) {
+        baseFocusColors.copy(
+            background = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
+            surface = colorScheme.surfaceContainer,
+            surfaceEmpty = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.surfaceVariant,
+            surfaceHigh = colorScheme.surfaceContainerHigh,
+            editPillBg = colorScheme.primaryContainer,
+            editPillInk = colorScheme.onPrimaryContainer,
+            addBadgeBg = colorScheme.primary,
+            chipDarkBg = colorScheme.surfaceContainerHigh,
+            neutralIconBg = colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.08f),
+        )
     }
 
     val baseChartTokens = if (isDark) HealthChartTokens() else LightHealthChartTokens
-    val chartTokens = baseChartTokens.copy(
-        canvas = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
-        card = colorScheme.surfaceContainer,
-        cardSubtle = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.surfaceVariant,
-        pillSurface = colorScheme.surfaceContainerHigh,
-        pillSelectedBg = if (useDynamicColor || seed != HealthThemeSeed.OCEAN || !isDark) colorScheme.primary else baseChartTokens.pillSelectedBg,
-        pillSelectedInk = if (useDynamicColor || seed != HealthThemeSeed.OCEAN || !isDark) colorScheme.onPrimary else baseChartTokens.pillSelectedInk,
-        chipSelectedBg = colorScheme.primaryContainer,
-        chipSelectedInk = colorScheme.onPrimaryContainer,
-        linkAccent = colorScheme.primary,
-        textPrimary = colorScheme.onBackground,
-        textSecondary = colorScheme.onSurfaceVariant,
-        divider = colorScheme.outlineVariant,
-    )
+    val chartTokens = remember(baseChartTokens, colorScheme, isAmoled) {
+        baseChartTokens.copy(
+            canvas = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.background,
+            card = colorScheme.surfaceContainer,
+            cardSubtle = if (isAmoled) HealthSeedPalettes.AmoledSurface else colorScheme.surfaceVariant,
+            pillSurface = colorScheme.surfaceContainerHigh,
+            pillSelectedBg = colorScheme.primary,
+            pillSelectedInk = colorScheme.onPrimary,
+            chipSelectedBg = colorScheme.primaryContainer,
+            chipSelectedInk = colorScheme.onPrimaryContainer,
+            linkAccent = colorScheme.primary,
+            textPrimary = colorScheme.onBackground,
+            textSecondary = colorScheme.onSurfaceVariant,
+            divider = colorScheme.outlineVariant,
+        )
+    }
 
     CompositionLocalProvider(
         LocalHealthColors provides extendedColors,

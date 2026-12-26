@@ -63,11 +63,14 @@ class YouViewModel(
 
     private val sources = MutableStateFlow<List<String>>(emptyList())
     private val exportStatus = MutableStateFlow<String?>(null)
+    private val pendingTheme = MutableStateFlow<StoredThemePreference?>(null)
 
     private val targetsFlow = appStateRepository.observeRoutineTargets()
 
     val uiState: StateFlow<YouUiState> = combine(
-        appStateRepository.observeThemePreference(),
+        combine(appStateRepository.observeThemePreference(), pendingTheme) { persisted, pending ->
+            pending ?: persisted
+        },
         appStateRepository.observeLocalUserProfile(),
         permissionStateRepository.observeSnapshots(),
         targetsFlow,
@@ -124,9 +127,12 @@ class YouViewModel(
     }
 
     private fun updateTheme(transform: (StoredThemePreference) -> StoredThemePreference) {
-        val next = transform(uiState.value.themePreference)
+        val base = pendingTheme.value ?: uiState.value.themePreference
+        val next = transform(base)
+        pendingTheme.value = next
         viewModelScope.launch {
             appStateRepository.setThemePreference(next, clockEpochMs())
+            if (pendingTheme.value == next) pendingTheme.value = null
         }
     }
 

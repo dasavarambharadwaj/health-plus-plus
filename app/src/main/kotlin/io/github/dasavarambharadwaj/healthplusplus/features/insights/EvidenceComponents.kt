@@ -149,7 +149,7 @@ fun EvidenceSheetContent(disclosure: EvidenceDisclosureUi) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "${disclosure.ruleId} · Educational reference only",
+                text = "Educational reference only",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.inkSecondary,
             )
@@ -307,14 +307,14 @@ fun BaselineRangeTrack(
         Box(
             modifier = Modifier
                 .offset(x = widthDp * start)
-                .fillMaxWidth((end - start).coerceAtLeast(0.05f))
+                .fillMaxWidth((end - start).coerceIn(0.05f, (1f - start).coerceAtLeast(0.05f)))
                 .height(8.dp)
                 .clip(RoundedCornerShape(percent = 50))
                 .background(accentColor.copy(alpha = 0.35f)),
         )
         Box(
             modifier = Modifier
-                .offset(x = (widthDp * marker) - 7.dp)
+                .offset(x = ((widthDp * marker) - 7.dp).coerceIn(0.dp, (widthDp - 14.dp).coerceAtLeast(0.dp)))
                 .size(14.dp)
                 .clip(CircleShape)
                 .background(accentColor),

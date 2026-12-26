@@ -1,5 +1,6 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.today
 
+import io.github.dasavarambharadwaj.healthplusplus.features.common.FriendlyLabels
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreRecordFormatter
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.DistancePayload
@@ -749,7 +750,7 @@ class TodayDataLoader(
             latestDelta?.let {
                 extra.add("Latest delta: ${formatQuantity(it.deltaCelsius, "°C")} at ${formatDateTime(it.timeEpochMs, zoneId)}")
             }
-            extra.add("Measurement location code: ${payload.measurementLocation}")
+            extra.add("Sensor: ${FriendlyLabels.skinTempLocation(payload.measurementLocation)}")
             extra.add("Recorded: ${formatDateTime(latest.first.startTimeEpochMs, zoneId)}")
             return buildPureNumberMetric(
                 definition = definition,
@@ -786,7 +787,7 @@ class TodayDataLoader(
         }
 
         private fun recordsCountLine(records: List<CachedRecordRow>): List<String> =
-            if (records.isEmpty()) emptyList() else listOf("Cached records: ${records.size}")
+            if (records.size <= 1) emptyList() else listOf("${records.size} readings")
 
         suspend fun buildTrackRows(): List<TodayTrackRow> {
             ensurePermissions()
@@ -882,7 +883,7 @@ class TodayDataLoader(
                     add("Start: ${formatDateTime(row.startTimeEpochMs, zoneId)}")
                     add("End: ${formatDateTime(row.endTimeEpochMs, zoneId)}")
                     add("Duration: ${formatExerciseDuration(durationMs)}")
-                    payload?.exerciseType?.let { add("Exercise type code: $it") }
+                    payload?.exerciseType?.let { add("Type: ${FriendlyLabels.exerciseType(it)}") }
                     payload?.notes?.takeIf { it.isNotBlank() }?.let { add("Notes: $it") }
                     payload?.segments?.takeIf { it.isNotEmpty() }?.let {
                         add("Segments: ${it.size}")

@@ -106,7 +106,7 @@ fun WorkoutsOverviewScreen(
         EvidenceDisclosureUi(
             title = "Weekly Exercise & Strength Guidance",
             ruleId = "WHO_WEEKLY_EXERCISE",
-            summaryText = "WHO recommends ≥150 min moderate (or ≥75 min vigorous) aerobic activity plus ≥2 muscle-strengthening days/week. Displays raw session metrics — zero black-box Cardio Load or ACWR scores.",
+            summaryText = "WHO recommends ≥150 min moderate (or ≥75 min vigorous) aerobic activity plus ≥2 muscle-strengthening days/week.",
             caveatText = "Non-diagnostic tracking reference.",
             citations = listOfNotNull(
                 InstitutionalCitationCatalog.byId(InstitutionalCitationCatalog.WHO_PA_2020),
@@ -239,7 +239,7 @@ fun WorkoutsOverviewScreen(
                     item(key = "wk_empty") {
                         Surface(shape = RoundedCornerShape(20.dp), color = ct.card, modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = if (!loaded.hasPermission) "Grant Exercise permission in Health Connect." else "No cached workouts in this period.",
+                                text = if (!loaded.hasPermission) "Grant Exercise permission in Health Connect." else "No workouts in this period.",
                                 fontSize = 13.sp,
                                 color = ct.textSecondary,
                                 modifier = Modifier.padding(16.dp),
@@ -317,7 +317,7 @@ fun WorkoutsOverviewScreen(
                                 Text(p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
                                 Text("${p.scheduleLabel} • ${p.blockCount} blocks", fontSize = 12.sp, color = ct.textSecondary)
                             }
-                            Text("Planned", fontSize = 12.sp, color = ct.linkAccent)
+                            Text("Planned", fontSize = 12.sp, color = ct.textSecondary)
                         }
                     }
                 }
@@ -337,11 +337,11 @@ private fun GoogleExerciseRow(
     val ct = LocalHealthChartTokens.current
     val (rightMain, rightLabel) = when {
         selectedFilter == 2 && session.distanceKm != null -> String.format(Locale.US, "%.2f", session.distanceKm) to "km"
-        selectedFilter == 3 && session.caloriesKcal != null -> "${session.caloriesKcal}" to "kcal"
+        selectedFilter == 3 && session.caloriesKcal != null -> String.format(Locale.US, "%,d", session.caloriesKcal) to "kcal"
         session.avgHrBpm != null -> "${session.avgHrBpm}" to "avg bpm"
-        session.caloriesKcal != null -> "${session.caloriesKcal}" to "kcal"
-        session.srpeAu != null -> "${session.srpeAu}" to "sRPE AU"
-        else -> session.durationLabel to "duration"
+        session.caloriesKcal != null -> String.format(Locale.US, "%,d", session.caloriesKcal) to "kcal"
+        session.srpeAu != null -> String.format(Locale.US, "%,d", session.srpeAu) to "sRPE"
+        else -> "" to ""
     }
     Surface(
         modifier = Modifier
@@ -382,15 +382,19 @@ private fun GoogleExerciseRow(
                 }
                 Text(meta, fontSize = 12.sp, color = ct.textSecondary)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = rightMain,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ct.textPrimary,
-                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                )
-                Text(rightLabel, fontSize = 11.sp, color = ct.textSecondary)
+            if (rightMain.isNotEmpty()) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = rightMain,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ct.textPrimary,
+                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                    )
+                    Text(rightLabel, fontSize = 11.sp, color = ct.textSecondary)
+                }
+            } else {
+                Text("›", fontSize = 20.sp, color = ct.textSecondary)
             }
         }
     }

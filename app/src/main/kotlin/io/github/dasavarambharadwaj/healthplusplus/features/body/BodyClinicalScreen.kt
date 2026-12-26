@@ -162,7 +162,8 @@ fun BodyClinicalScreen(
                                 )
                             })
                         }
-                        val bpVal = bp?.payload?.let { "${it.systolic.roundToInt()}/${it.diastolic.roundToInt()}" } ?: "No data"
+                        val bpVal = bp?.payload?.let { "${it.systolic.roundToInt()}/${it.diastolic.roundToInt()}" } ?: "—"
+                        val bpCat = bp?.payload?.categoryLabel?.takeIf { it.isNotBlank() }
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = bpVal,
@@ -172,7 +173,12 @@ fun BodyClinicalScreen(
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                             )
                             if (bp?.payload != null) {
-                                Text("mmHg • ${bp.payload?.categoryLabel.orEmpty()}", fontSize = 12.sp, color = ct.textSecondary, modifier = Modifier.padding(bottom = 5.dp))
+                                Text(
+                                    text = if (bpCat != null) "mmHg • $bpCat" else "mmHg",
+                                    fontSize = 12.sp,
+                                    color = ct.textSecondary,
+                                    modifier = Modifier.padding(bottom = 5.dp),
+                                )
                             }
                         }
                         PairedBpRangeChart(points = bpPoints)
@@ -194,7 +200,7 @@ fun BodyClinicalScreen(
                                 activeEvidence = EvidenceDisclosureUi(
                                     title = "CGM Time in Range",
                                     ruleId = "CGM_TIR",
-                                    summaryText = "Shaded target band shows 70–180 mg/dL. Drag across the curve to inspect individual readings. Zero GMI computed.",
+                                    summaryText = "Shaded target band shows 70–180 mg/dL. Drag across the curve to inspect individual readings.",
                                     caveatText = "Informational tracking only — follow your clinician's guidance.",
                                     citations = listOfNotNull(
                                         InstitutionalCitationCatalog.byId(InstitutionalCitationCatalog.BATTELINO_CGM_2019),
@@ -206,7 +212,7 @@ fun BodyClinicalScreen(
                         val gText = when {
                             scrubbedGlucose != null -> "${scrubbedGlucose.mgDl.roundToInt()}"
                             glucose?.payload != null -> "${glucose.payload!!.valueMgDl.roundToInt()}"
-                            else -> "No data"
+                            else -> "—"
                         }
                         val gSub = when {
                             scrubbedGlucose != null -> "mg/dL • ${scrubbedGlucose.timeLabel}"
@@ -244,13 +250,13 @@ fun BodyClinicalScreen(
             }
 
             val bodyRows: List<Triple<SeriesKind, String, String>> = listOf(
-                Triple(SeriesKind.WEIGHT, snapshot?.weightTrend?.payload?.latestKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "No data", "7d / 30d / 90d / Y trend"),
-                Triple(SeriesKind.BODY_FAT, snapshot?.bodyFatRef?.payload?.latestPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "No data", "Scale trend"),
-                Triple(SeriesKind.LEAN_MASS, snapshot?.leanTrend?.payload?.latestKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "No data", "Lean mass"),
-                Triple(SeriesKind.BONE_MASS, snapshot?.boneTrend?.payload?.latestKg?.let { String.format(Locale.US, "%.2f kg", it) } ?: "No data", "Bone mineral"),
-                Triple(SeriesKind.BODY_WATER, snapshot?.waterTrend?.payload?.latestKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "No data", "Total body water"),
-                Triple(SeriesKind.BMR, (snapshot?.bmrEstimate?.payload?.recordedKcalDay ?: snapshot?.bmrEstimate?.payload?.estimatedKcalDay)?.let { "${it.roundToInt()} kcal/d" } ?: "No data", "Mifflin-St Jeor ref"),
-                Triple(SeriesKind.BODY_TEMP, temp?.payload?.tempC?.let { String.format(Locale.US, "%.1f°C", it) } ?: "No data", "Measurement-site locked"),
+                Triple(SeriesKind.WEIGHT, snapshot?.weightTrend?.payload?.latestKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "—", "7d / 30d / 90d / Y trend"),
+                Triple(SeriesKind.BODY_FAT, snapshot?.bodyFatRef?.payload?.latestPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "—", "Scale trend"),
+                Triple(SeriesKind.LEAN_MASS, snapshot?.leanTrend?.payload?.latestKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "—", "Lean mass"),
+                Triple(SeriesKind.BONE_MASS, snapshot?.boneTrend?.payload?.latestKg?.let { String.format(Locale.US, "%.2f kg", it) } ?: "—", "Bone mineral"),
+                Triple(SeriesKind.BODY_WATER, snapshot?.waterTrend?.payload?.latestKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "—", "Total body water"),
+                Triple(SeriesKind.BMR, (snapshot?.bmrEstimate?.payload?.recordedKcalDay ?: snapshot?.bmrEstimate?.payload?.estimatedKcalDay)?.let { "${it.roundToInt()} kcal/d" } ?: "—", "Mifflin-St Jeor ref"),
+                Triple(SeriesKind.BODY_TEMP, temp?.payload?.tempC?.let { String.format(Locale.US, "%.1f°C", it) } ?: "—", "Grouped by measurement site"),
             )
             items(bodyRows, key = { it.first.name }) { (kind, valText, hint) ->
                 Surface(
@@ -297,11 +303,11 @@ fun BodyClinicalScreen(
             item(key = "bc_vault_toggles") {
                 Surface(shape = RoundedCornerShape(20.dp), color = ct.card, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        VaultToggleRow("Cycle tracking (7 types)", profile.cycleVaultEnabled, onToggleCycle)
-                        VaultToggleRow("Nutrition & hydration (read-only)", profile.nutritionVaultEnabled, onToggleNutrition)
-                        VaultToggleRow("FHIR health vault (preview)", profile.fhirVaultEnabled, onToggleFhir)
+                        VaultToggleRow("Cycle tracking", profile.cycleVaultEnabled, onToggleCycle)
+                        VaultToggleRow("Nutrition & hydration", profile.nutritionVaultEnabled, onToggleNutrition)
+                        VaultToggleRow("Medical records (coming soon)", profile.fhirVaultEnabled, onToggleFhir)
                         Text(
-                            text = "Note: READ_MEDICAL_DATA_* stays disabled in the release manifest until on-device FHIR sync is enabled.",
+                            text = "Medical records sync isn't enabled in this build yet.",
                             fontSize = 11.sp,
                             color = ct.textSecondary,
                             modifier = Modifier.padding(bottom = 8.dp),
@@ -319,7 +325,9 @@ fun BodyClinicalScreen(
 private fun VaultToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val ct = LocalHealthChartTokens.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -353,7 +353,7 @@ class TodayDataLoaderTest {
         assertEquals("°C", skin.secondaryText)
         assertTrue(skin.detailLines.any { it == "Baseline: 33.8°C" })
         assertTrue(skin.detailLines.any { it.startsWith("Latest delta: 0.2°C at ") })
-        assertTrue(skin.detailLines.any { it == "Measurement location code: 3" })
+        assertTrue(skin.detailLines.any { it == "Sensor: Wrist" })
 
         val totalBurn = metrics.getValue("totcal")
         assertEquals("2,140", totalBurn.primaryText)
@@ -694,7 +694,7 @@ class TodayDataLoaderTest {
         assertTrue(workout.detailLines.any { it == "Duration: 30 min" })
         assertTrue(workout.detailLines.any { it == "Notes: Easy loop" })
         assertTrue(workout.detailLines.any { it == "Lap distances: 5 km" })
-        assertTrue(workout.detailLines.any { it.startsWith("Source: com.example.run · RunCo Runner · Method: Active recording") })
+        assertTrue(workout.detailLines.any { it.startsWith("Source: Run · RunCo Runner") })
 
         val summary = rows[3]
         assertEquals("Now", summary.timeLabel)
@@ -711,7 +711,7 @@ class TodayDataLoaderTest {
         assertTrue(planned.detailLines.any { it == "Planned workout: Evening Yoga" })
         assertTrue(planned.detailLines.any { it == "Duration: 45 min" })
         assertTrue(planned.detailLines.any { it == "Notes: Wind down" })
-        assertTrue(planned.detailLines.any { it.startsWith("Source: com.example.planner") })
+        assertTrue(planned.detailLines.any { it.startsWith("Source: Planner") })
     }
 
     @Test

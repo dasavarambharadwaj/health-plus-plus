@@ -94,6 +94,7 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRad
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.PeriodNavRow
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -242,18 +243,24 @@ fun TodayScreen(
                         focusColors = focusColors,
                         onToggleEdit = onToggleEdit,
                     )
+                    PeriodNavRow(
+                        periodLabel = if (state.isViewingToday) "Today · ${state.dateLabel}" else state.dateLabel,
+                        canAdvanceNext = !state.isViewingToday,
+                        onPrev = {
+                            val prev = runCatching { java.time.LocalDate.parse(state.selectedDateIso).minusDays(1).toString() }.getOrNull()
+                            if (prev != null) onSelectDate(prev)
+                        },
+                        onNext = {
+                            val next = runCatching { java.time.LocalDate.parse(state.selectedDateIso).plusDays(1).toString() }.getOrNull()
+                            if (next != null) onSelectDate(next)
+                        },
+                        onReset = onBackToToday,
+                    )
                     if (state.dateRibbon.isNotEmpty()) {
                         DateRibbonStrip(
                             items = state.dateRibbon,
                             focusColors = focusColors,
                             onSelectDate = onSelectDate,
-                        )
-                    }
-                    if (!state.isViewingToday) {
-                        HistoricalDayBanner(
-                            dateLabel = state.dateLabel,
-                            focusColors = focusColors,
-                            onBackToToday = onBackToToday,
                         )
                     }
                     FixedFocusPager(
@@ -483,7 +490,7 @@ private fun StatusSyncRow(
                 .padding(horizontal = 11.dp, vertical = 5.dp),
         ) {
             Text(
-                text = "Local HC",
+                text = "On device",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -534,7 +541,7 @@ private fun TodayHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "Today",
+            text = "Overview",
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontSize = 24.sp,
                 lineHeight = 28.sp,
@@ -1074,7 +1081,7 @@ private fun LargeFocusCard(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                         ),
-                        color = Color(0xFF231800),
+                        color = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
             }
@@ -1488,7 +1495,7 @@ private fun EditFocusScreen(
                                             .size(22.dp)
                                             .testTag("edit_remove_${box.id}")
                                             .clip(CircleShape)
-                                            .background(Color(0xFF40464E))
+                                            .background(MaterialTheme.colorScheme.secondaryContainer)
                                             .border(1.5.dp, focusColors.background, CircleShape)
                                             .clickable(role = Role.Button) {
                                                 onRemoveFocusBox(box.id)
@@ -1635,7 +1642,7 @@ private fun PickerPlusBadge(
         modifier = modifier
             .size(26.dp)
             .clip(CircleShape)
-            .background(if (added) Color(0xFF40464E) else focusColors.addBadgeBg)
+            .background(if (added) MaterialTheme.colorScheme.surfaceContainerHighest else focusColors.addBadgeBg)
             .border(2.dp, focusColors.background, CircleShape),
         contentAlignment = Alignment.Center,
     ) {

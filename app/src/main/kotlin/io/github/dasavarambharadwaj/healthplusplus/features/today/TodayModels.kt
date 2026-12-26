@@ -1,5 +1,6 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.today
 
+import io.github.dasavarambharadwaj.healthplusplus.features.common.FriendlyLabels
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RoutineTarget
 
 enum class TodayMetricDataState {
@@ -28,20 +29,12 @@ data class TodayProvenance(
         ).joinToString(" ").takeIf { it.isNotBlank() }
 
     val recordingMethodLabel: String
-        get() = when (recordingMethod) {
-            0 -> "Unknown method"
-            1 -> "Active recording"
-            2 -> "Automatic recording"
-            3 -> "Confirmed manually"
-            null -> "Unknown method"
-            else -> "Recording method $recordingMethod"
-        }
+        get() = FriendlyLabels.recordingMethodLabel(recordingMethod ?: 0)
 
     val summary: String
         get() = listOfNotNull(
-            dataOriginPackage.takeIf { it.isNotBlank() },
+            FriendlyLabels.appLabel(dataOriginPackage),
             deviceLabel,
-            recordingMethod?.let { "Method: $recordingMethodLabel" },
         ).joinToString(" · ")
 }
 

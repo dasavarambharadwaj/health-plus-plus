@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
+import io.github.dasavarambharadwaj.healthplusplus.features.common.FriendlyLabels
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.CyclingPedalingCadencePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseRouteStatus
@@ -256,7 +257,7 @@ class WorkoutDetailViewModel(
         val durationMs = (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L)
         val lapsMeters = payload.laps.mapNotNull { it.lengthMeters }.filter { it > 0.0 }.sum()
         val distance = lapsMeters.takeIf { it > 0.0 }?.let(::formatDistanceCompact)
-        val title = payload.title?.takeIf { it.isNotBlank() } ?: "Workout"
+        val title = payload.title?.takeIf { it.isNotBlank() } ?: FriendlyLabels.exerciseType(payload.exerciseType)
         val provenance = listOf(
             TodayProvenance(
                 dataOriginPackage = row.dataOriginPackage,
@@ -268,7 +269,7 @@ class WorkoutDetailViewModel(
         val segments = payload.segments.mapIndexed { index, segment ->
             val segmentMs = (segment.endTimeEpochMs - segment.startTimeEpochMs).coerceAtLeast(0L)
             val details = buildList {
-                add("Type code: ${segment.segmentType}")
+                add(FriendlyLabels.segmentType(segment.segmentType))
                 if (segment.repetitions > 0) add("Repetitions: ${segment.repetitions}")
                 segment.weightKilograms?.let { add("Weight: ${formatQuantity(it, "kg")}") }
                 segment.setIndex?.let { add("Set: $it") }
@@ -305,7 +306,7 @@ class WorkoutDetailViewModel(
             add("Start: $startLabel")
             add("End: $endLabel")
             add("Duration: $duration")
-            add("Exercise type code: ${payload.exerciseType}")
+            add("Type: ${FriendlyLabels.exerciseType(payload.exerciseType)}")
             if (distance != null) add("Lap distance: $distance")
             add("Segments: ${segments.size}")
             add("Laps: ${laps.size}")

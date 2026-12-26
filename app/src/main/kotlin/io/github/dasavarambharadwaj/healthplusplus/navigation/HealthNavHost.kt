@@ -108,7 +108,7 @@ enum class HealthTab(
     val route: String,
     val label: String,
 ) {
-    TODAY(HealthRoutes.TODAY, "Today"),
+    TODAY(HealthRoutes.TODAY, "Overview"),
     EXPLORE(HealthRoutes.EXPLORE, "Explore"),
     YOU(HealthRoutes.YOU, "You"),
 }
@@ -260,7 +260,7 @@ fun HealthNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val topLevelRoutes = remember { HealthTab.entries.map { it.route }.toSet() }
-    val showBottomBar = currentRoute == null || currentRoute in topLevelRoutes
+    val showBottomBar = currentRoute in topLevelRoutes
     val selectedRoute = currentRoute ?: HealthRoutes.TODAY
 
     Scaffold(
@@ -624,7 +624,7 @@ private fun BottomPillNav(
                     }
                     Column(
                         modifier = Modifier
-                            .testTag("bottom_tab_${tab.label.lowercase()}")
+                            .testTag("bottom_tab_${tab.name.lowercase()}")
                             .clip(RoundedCornerShape(16.dp))
                             .clickable(role = Role.Tab) { onSelectTab(tab) }
                             .padding(horizontal = 12.dp, vertical = 4.dp),

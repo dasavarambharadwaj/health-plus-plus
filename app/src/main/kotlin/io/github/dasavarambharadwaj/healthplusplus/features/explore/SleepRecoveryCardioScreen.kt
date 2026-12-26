@@ -40,6 +40,7 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRad
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
+import io.github.dasavarambharadwaj.healthplusplus.features.common.FriendlyLabels
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.BaselineRangeTrack
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.CitationFootnotePill
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot

@@ -245,11 +245,18 @@ class RoomAppStateRepository(
         }
 
     override fun observeThemePreference(): Flow<StoredThemePreference> {
-        val modeFlow = observeSetting(AppStateRepository.KEY_THEME_MODE).onStart { emit(null) }
-        val seedFlow = observeSetting(AppStateRepository.KEY_THEME_SEED).onStart { emit(null) }
-        val dynamicFlow = observeSetting(AppStateRepository.KEY_USE_DYNAMIC_COLOR).onStart { emit(null) }
-        return combine(modeFlow, seedFlow, dynamicFlow) { mode, seed, useDynamic ->
-            parseStoredThemePreference(mode, seed, useDynamic)
+        val keys = listOf(
+            AppStateRepository.KEY_THEME_MODE,
+            AppStateRepository.KEY_THEME_SEED,
+            AppStateRepository.KEY_USE_DYNAMIC_COLOR,
+        )
+        return userSettingDao.observeByKeys(keys).map { rows ->
+            val byKey = rows.associate { it.settingKey to it.settingValue }
+            parseStoredThemePreference(
+                mode = byKey[AppStateRepository.KEY_THEME_MODE],
+                seed = byKey[AppStateRepository.KEY_THEME_SEED],
+                useDynamicColor = byKey[AppStateRepository.KEY_USE_DYNAMIC_COLOR],
+            )
         }.distinctUntilChanged()
     }
 

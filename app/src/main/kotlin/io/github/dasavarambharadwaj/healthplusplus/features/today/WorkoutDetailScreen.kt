@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.SparklineCanvas
@@ -214,7 +215,7 @@ private fun WorkoutDetailContent(workout: WorkoutDetailUiModel) {
                             strokeColor = teal.bright,
                         )
                         Text(
-                            text = "Offline vector route · ${workout.routePoints.size} GPS points · 0 map tiles",
+                            text = "GPS route · ${workout.routePoints.size} points",
                             style = MaterialTheme.typography.labelSmall,
                             color = teal.bright,
                         )
@@ -334,7 +335,7 @@ private fun WorkoutDetailContent(workout: WorkoutDetailUiModel) {
                     verticalArrangement = Arrangement.spacedBy(HealthSpacing.Space2),
                 ) {
                     Text(
-                        text = "Raw session details",
+                        text = "Session summary",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -428,6 +429,7 @@ private fun OfflineRouteCanvas(
     points: List<WorkoutRoutePointUi>,
     strokeColor: Color,
 ) {
+    val ct = LocalHealthChartTokens.current
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -453,7 +455,7 @@ private fun OfflineRouteCanvas(
         val first = points.first()
         val last = points.last()
         drawCircle(
-            color = Color(0xFF69E693),
+            color = ct.inRangeGreen,
             radius = 8f,
             center = Offset(
                 pad + (((first.longitude - minLon) / lonSpan).toFloat() * w),
@@ -461,7 +463,7 @@ private fun OfflineRouteCanvas(
             ),
         )
         drawCircle(
-            color = Color(0xFFFF8A80),
+            color = ct.zonePeak,
             radius = 8f,
             center = Offset(
                 pad + (((last.longitude - minLon) / lonSpan).toFloat() * w),

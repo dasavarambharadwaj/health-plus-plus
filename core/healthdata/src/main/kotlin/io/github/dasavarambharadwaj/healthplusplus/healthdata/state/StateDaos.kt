@@ -22,6 +22,9 @@ interface UserSettingDao {
     @Query("SELECT * FROM user_settings WHERE setting_key = :key LIMIT 1")
     fun observeByKey(key: String): Flow<UserSettingEntity?>
 
+    @Query("SELECT * FROM user_settings WHERE setting_key IN (:keys)")
+    fun observeByKeys(keys: List<String>): Flow<List<UserSettingEntity>>
+
     @Query("SELECT * FROM user_settings WHERE setting_key = :key LIMIT 1")
     suspend fun findByKey(key: String): UserSettingEntity?
 }

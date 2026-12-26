@@ -2,6 +2,8 @@ package io.github.dasavarambharadwaj.healthplusplus
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -10,7 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -87,18 +89,26 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            val themePreference by container.appStateRepository
+            val loadedTheme by container.appStateRepository
                 .observeThemePreference()
-                .collectAsStateWithLifecycle(initialValue = StoredThemePreference())
+                .collectAsStateWithLifecycle(initialValue = null)
+            val themePreference = loadedTheme ?: return@setContent
             val isDark = when (themePreference.mode) {
                 StoredThemeMode.SYSTEM -> isSystemInDarkTheme()
                 StoredThemeMode.LIGHT -> false
                 StoredThemeMode.DARK, StoredThemeMode.AMOLED -> true
             }
-            SideEffect {
+            val isAmoled = themePreference.mode == StoredThemeMode.AMOLED
+            LaunchedEffect(isDark, isAmoled) {
                 val controller = WindowInsetsControllerCompat(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !isDark
                 controller.isAppearanceLightNavigationBars = !isDark
+                val bg = when {
+                    isAmoled -> AndroidColor.BLACK
+                    isDark -> AndroidColor.parseColor("#0E1011")
+                    else -> AndroidColor.parseColor("#F6F7F9")
+                }
+                window.setBackgroundDrawable(ColorDrawable(bg))
             }
             HealthPlusPlusThemeFromPreference(preference = themePreference) {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()

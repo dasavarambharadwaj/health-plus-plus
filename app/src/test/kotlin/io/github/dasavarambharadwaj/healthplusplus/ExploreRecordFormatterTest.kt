@@ -342,7 +342,7 @@ class ExploreRecordFormatterTest {
         assertNull(ExploreRecordFormatter.formatDeviceLabel(null, null, deviceType = null))
 
         assertEquals(
-            "com.example.fit · Automatic recording",
+            "com.example.fit · Auto-tracked",
             ExploreRecordFormatter.formatProvenanceSummary(
                 originPackage = "com.example.fit",
                 manufacturer = null,
@@ -352,7 +352,7 @@ class ExploreRecordFormatterTest {
             ),
         )
         assertEquals(
-            "com.example.watch · Watch · Active recording",
+            "com.example.watch · Watch · Recorded actively",
             ExploreRecordFormatter.formatProvenanceSummary(
                 originPackage = "com.example.watch",
                 manufacturer = null,

@@ -189,7 +189,7 @@ private fun ExploreHeader(state: ExploreUiState) {
             )
         } else if (!state.isLoading) {
             Text(
-                text = "Raw Health Connect metrics grouped by category",
+                text = "Metrics grouped by category",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkSecondary,
             )
