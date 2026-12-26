@@ -331,9 +331,9 @@ fun YouScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    SexPill("Off", state.profile.biologicalSex == null) { onSetBiologicalSex(null) }
-                                    SexPill("M", state.profile.biologicalSex == BiologicalSex.MALE) { onSetBiologicalSex(BiologicalSex.MALE) }
-                                    SexPill("F", state.profile.biologicalSex == BiologicalSex.FEMALE) { onSetBiologicalSex(BiologicalSex.FEMALE) }
+                                    SexPill("Off", state.profile.biologicalSex == null, testTag = "you_sex_off") { onSetBiologicalSex(null) }
+                                    SexPill("M", state.profile.biologicalSex == BiologicalSex.MALE, testTag = "you_sex_male") { onSetBiologicalSex(BiologicalSex.MALE) }
+                                    SexPill("F", state.profile.biologicalSex == BiologicalSex.FEMALE, testTag = "you_sex_female") { onSetBiologicalSex(BiologicalSex.FEMALE) }
                                 }
                             }
                             SettingSwitchRow(
@@ -737,19 +737,21 @@ private fun CircularStepperButton(symbol: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SexPill(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SexPill(label: String, selected: Boolean, testTag: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
+            .testTag(testTag)
             .clip(RoundedCornerShape(percent = 50))
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         )
     }
 }

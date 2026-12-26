@@ -116,3 +116,21 @@ description = "Move Readiness, Sleep score, Cardio load, and Biological age into
 covers = ["CAP-2", "CAP-3", "CAP-5", "CAP-6"]
 okrs = []
 after = [{ epic = 3, needs = "Today 4x6 Focus grid and Explore/You Compose shell" }, { epic = 10, needs = "You Hub controls and source filters" }, { epic = 12, needs = "DailyScoresCalculator and opt-in HUNT Fitness Age" }]
+
+[[epic]]
+id = 14
+slug = "epic-you-sex-edit-pages-explore-scores-transitions-widgets"
+title = "You Sex Fix, Paged 4x6 Edit Focus, Explore Daily Scores, Smooth Nav & Glance Widgets Redesign"
+description = "Fix Reference sex selection contrast/state in You, group Edit Focus into discrete 4x6 page screens, categorize Edit Focus picker & show daily scores in Explore, replace zoom-out nav transitions with crisp fast slides, and overhaul Glance widgets end to end to match the app design."
+covers = ["CAP-2", "CAP-3", "CAP-4", "CAP-5", "CAP-6"]
+okrs = []
+after = [{ epic = 13, needs = "Unified configurable score Focus boxes, uniform Explore grid, and clean You hub" }]
+
+[[epic]]
+id = 15
+slug = "epic-configurable-metric-widgets"
+title = "Configurable Multi-Size Home Screen Widgets (1, 2, 3, 4, 6, 8, 10 Metrics)"
+description = "Ship 7 distinct reconfigurable Glance home-screen widgets (1, 2, 3, 4, 6, 8, and 10 metrics) with a dedicated long-press Configure activity exposing all metrics, per-widget persistence, and proper OneUI/Material You rendering."
+covers = ["CAP-4"]
+okrs = []
+after = [{ epic = 14, needs = "DailyScoresCalculator, unified Focus catalog, and adaptive GlanceTheme widgets" }]

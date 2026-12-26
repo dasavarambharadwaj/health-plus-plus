@@ -2,12 +2,9 @@ package io.github.dasavarambharadwaj.healthplusplus.features.explore
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +56,8 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHeal
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
 import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
 import io.github.dasavarambharadwaj.healthplusplus.features.common.SourceFilterPreference
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.DailyScoreItem
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.DailyScoresCalculator
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.payload
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.summaryText
@@ -67,16 +66,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeC
 import io.github.dasavarambharadwaj.healthplusplus.insights.rules.InsightEvaluation
 import java.util.Locale
 
-private fun shortCategoryLabel(group: HealthPermissionGroup): String = when (group) {
-    HealthPermissionGroup.ACTIVITY_AND_WORKOUTS -> "Activity"
-    HealthPermissionGroup.HEART_AND_RESPIRATORY -> "Heart"
-    HealthPermissionGroup.SLEEP_AND_MINDFULNESS -> "Sleep"
-    HealthPermissionGroup.BODY_COMPOSITION -> "Body"
-    HealthPermissionGroup.VITALS -> "Vitals"
-    HealthPermissionGroup.NUTRITION_AND_HYDRATION -> "Nutrition"
-    HealthPermissionGroup.CYCLE_TRACKING -> "Cycle"
-    else -> group.displayTitle
-}
+private val UNIFORM_METRIC_CARD_HEIGHT = 96.dp
 
 @Composable
 private fun paletteForGroup(group: HealthPermissionGroup): HealthCategoryPalette {
@@ -96,11 +86,11 @@ private fun paletteForGroup(group: HealthPermissionGroup): HealthCategoryPalette
 /**
  * Redesigned visual-first `Explore` hub (`E13-REQ-04`–`E13-REQ-07`, `INV-1`–`INV-4`):
  * - 2×2 vibrant Quick Lens Hub (1 click to Sleep, Heart & Recovery, Workouts, Body & Vitals)
- * - Horizontal category filter pills for instant 1-tap narrowing
- * - Today-aggregated metric cards in a scannable 2-column grid (no raw delta confusion)
- * - Compact chip strip for empty ("No data yet") metrics so zero vertical clutter
+ * - No horizontal category filter tabs — all categories scroll cleanly one after another
+ * - Today-aggregated metric cards in a uniform-height 2-column grid (empty metrics use the
+ *   exact same box size with `—` / `No data`)
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(
     state: ExploreUiState,
@@ -126,19 +116,13 @@ fun ExploreScreen(
     val focusColors = LocalHealthFocusColors.current
     val locale = LocalLocale.current.platformLocale
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedGroupName by rememberSaveable { mutableStateOf<String?>(null) }
     val trimmedQuery = searchQuery.trim().lowercase(locale)
 
-    val filteredCategories = remember(state.categories, trimmedQuery, selectedGroupName, locale) {
-        val byGroup = if (selectedGroupName == null || trimmedQuery.isNotEmpty()) {
+    val filteredCategories = remember(state.categories, trimmedQuery, locale) {
+        if (trimmedQuery.isEmpty()) {
             state.categories
         } else {
-            state.categories.filter { it.group.name == selectedGroupName }
-        }
-        if (trimmedQuery.isEmpty()) {
-            byGroup
-        } else {
-            byGroup.mapNotNull { cat ->
+            state.categories.mapNotNull { cat ->
                 val matchesCat = cat.group.displayTitle.lowercase(locale).contains(trimmedQuery)
                 val granted = if (matchesCat) cat.grantedMetrics else cat.grantedMetrics.filter {
                     it.title.lowercase(locale).contains(trimmedQuery)
@@ -159,6 +143,8 @@ fun ExploreScreen(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
+    var selectedScoreItem by remember { mutableStateOf<DailyScoreItem?>(null) }
+    val dailyScores = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot) }
 
     Column(
         modifier = modifier
@@ -219,32 +205,115 @@ fun ExploreScreen(
                         onOpenBodyClinical = onOpenBodyClinical,
                     )
                 }
-            }
 
-            // Category jump/filter pills (1 click)
-            if (trimmedQuery.isEmpty() && state.categories.isNotEmpty()) {
-                item(key = "explore_category_chips") {
-                    Row(
+                // Daily Scores in the exact same uniform 96.dp 2-column boxes
+                item(key = "explore_scores_section") {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .testTag("explore_category_chips"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .testTag("explore_scores_section"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CategoryFilterChip(
-                            label = "All",
-                            selected = selectedGroupName == null,
-                            onClick = { selectedGroupName = null },
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(focusColors.purple.bright),
+                                )
+                                Text(
+                                    text = "Daily Scores",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                        }
+                        val scoreCards = listOf(
+                            dailyScores.readinessScore to focusColors.purple.bright,
+                            dailyScores.sleepScore to focusColors.purple.bright,
+                            dailyScores.cardioLoad to focusColors.amber.bright,
+                            dailyScores.biologicalAge to focusColors.blue.bright,
                         )
-                        state.categories.forEach { cat ->
-                            val isSelected = selectedGroupName == cat.group.name
-                            CategoryFilterChip(
-                                label = shortCategoryLabel(cat.group),
-                                selected = isSelected,
-                                onClick = {
-                                    selectedGroupName = if (isSelected) null else cat.group.name
-                                },
-                            )
+                        scoreCards.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                pair.forEach { (item, accent) ->
+                                    val hasScore = item.numericScore != null
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (hasScore) {
+                                            MaterialTheme.colorScheme.surfaceContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(UNIFORM_METRIC_CARD_HEIGHT)
+                                            .testTag("explore_score_${item.title.lowercase().replace(' ', '_')}")
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable(role = Role.Button) { selectedScoreItem = item },
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 13.dp, vertical = 11.dp),
+                                            verticalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = item.title,
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 12.sp,
+                                                    ),
+                                                    color = colors.inkSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text("›", fontSize = 15.sp, color = colors.inkSecondary)
+                                            }
+                                            Text(
+                                                text = if (hasScore) "${item.scoreText} ${item.scaleLabel}" else "—",
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFeatureSettings = "tnum",
+                                                ),
+                                                color = if (hasScore) MaterialTheme.colorScheme.onSurface else colors.inkSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = if (hasScore) item.statusLabel else "No data yet",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                                color = if (hasScore) accent else colors.inkSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -253,7 +322,7 @@ fun ExploreScreen(
             // Epic 12: Rough estimates section rendered ONLY when user explicitly opted in (default OFF)
             val huntEval = insightSnapshot?.huntFitnessAge
             val uthEval = insightSnapshot?.uthVo2MaxRatio
-            if (trimmedQuery.isEmpty() && selectedGroupName == null && (huntEval != null || (uthEval is InsightEvaluation.Computed))) {
+            if (trimmedQuery.isEmpty() && (huntEval != null || (uthEval is InsightEvaluation.Computed))) {
                 item(key = "explore_rough_estimates") {
                     Surface(
                         shape = RoundedCornerShape(HealthRadii.Large),
@@ -378,6 +447,53 @@ fun ExploreScreen(
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             ExploreDetailSheet(detail = selectedDetail)
+        }
+    }
+
+    val scoreItem = selectedScoreItem
+    if (scoreItem != null) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedScoreItem = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = HealthRadii.Large, topEnd = HealthRadii.Large),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = scoreItem.title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "${scoreItem.scoreText} ${scoreItem.scaleLabel} · ${scoreItem.statusLabel}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = scoreItem.breakdown,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkSecondary,
+                )
+                Button(
+                    onClick = {
+                        selectedScoreItem = null
+                        when (scoreItem.title) {
+                            "Sleep score" -> onOpenSleep()
+                            "Readiness" -> onOpenSleepRecovery()
+                            "Cardio load" -> onOpenWorkouts()
+                            "Biological age" -> onOpenBodyClinical()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Open full view")
+                }
+            }
         }
     }
 }
@@ -592,32 +708,6 @@ private fun LensHubCard(
 }
 
 @Composable
-private fun CategoryFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
-            )
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
 private fun EmptyPermissionSnapshotCard(
     onGrantAccess: () -> Unit,
     grantEnabled: Boolean,
@@ -667,7 +757,6 @@ private fun EmptyPermissionSnapshotCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategorySection(
     category: ExploreCategoryUi,
@@ -686,13 +775,6 @@ private fun CategorySection(
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
         colors.inkSecondary
-    }
-
-    val withData = remember(category.grantedMetrics) {
-        category.grantedMetrics.filter { it.hasRecords }
-    }
-    val withoutData = remember(category.grantedMetrics) {
-        category.grantedMetrics.filterNot { it.hasRecords }
     }
 
     Column(
@@ -735,9 +817,9 @@ private fun CategorySection(
             )
         }
 
-        if (withData.isNotEmpty()) {
+        if (category.grantedMetrics.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                withData.chunked(2).forEach { pair ->
+                category.grantedMetrics.chunked(2).forEach { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -754,21 +836,6 @@ private fun CategorySection(
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
-                }
-            }
-        }
-
-        if (withoutData.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                withoutData.forEach { metric ->
-                    EmptyMetricChip(
-                        metric = metric,
-                        onClick = { onSelectMetric(metric.typeCode) },
-                    )
                 }
             }
         }
@@ -803,17 +870,25 @@ private fun MetricDataCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHealthColors.current
+    val hasData = metric.hasRecords
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (hasData) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)
+        },
         modifier = modifier
+            .height(UNIFORM_METRIC_CARD_HEIGHT)
             .testTag("explore_metric_${metric.typeCode.name.lowercase()}")
             .clip(RoundedCornerShape(18.dp))
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -834,13 +909,13 @@ private fun MetricDataCard(
                 Text("›", fontSize = 15.sp, color = colors.inkSecondary)
             }
             Text(
-                text = metric.valueText,
+                text = if (hasData) metric.valueText else "—",
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = if (metric.valueText.length > 11) 14.5.sp else 17.sp,
+                    fontSize = if (hasData && metric.valueText.length > 11) 14.5.sp else 17.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFeatureSettings = "tnum",
                 ),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (hasData) MaterialTheme.colorScheme.onSurface else colors.inkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -848,7 +923,7 @@ private fun MetricDataCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                if (metric.isTodayAggregate) {
+                if (hasData && metric.isTodayAggregate) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(percent = 50))
@@ -864,7 +939,7 @@ private fun MetricDataCard(
                     }
                 } else {
                     Text(
-                        text = metric.latestTimestampLabel ?: "Synced",
+                        text = if (hasData) (metric.latestTimestampLabel ?: "Synced") else "No data yet",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                         color = colors.inkSecondary,
                         maxLines = 1,
@@ -873,30 +948,6 @@ private fun MetricDataCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun EmptyMetricChip(
-    metric: ExploreMetricRowUi,
-    onClick: () -> Unit,
-) {
-    val colors = LocalHealthColors.current
-    Box(
-        modifier = Modifier
-            .testTag("explore_metric_${metric.typeCode.name.lowercase()}")
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-    ) {
-        Text(
-            text = "${metric.title} · — · No data yet",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = colors.inkSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

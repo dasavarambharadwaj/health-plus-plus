@@ -23,7 +23,7 @@ context:
 
 **Problem:** Explore displays single raw latest rows (`13 steps`, `8 m`, `2 kcal` from `Dec 26, 15:23`) instead of today's totals, and renders all metrics as monotonous single-line rows inside one flat box.
 
-**Approach:** Compute today's local-date aggregates (from `aggregate_buckets` first, falling back to summing today's cached raw records) for every cumulative metric (`STEPS`, `DISTANCE`, `ACTIVE_CALORIES_BURNED`, `TOTAL_CALORIES_BURNED`, `ELEVATION_GAINED`, `FLOORS_CLIMBED`, `HYDRATION`, `WHEELCHAIR_PUSHES`, `ACTIVITY_INTENSITY`), label them clearly as `Today` (or `Latest · <date>` when no record exists today), and redesign Explore with 2-click quick lens cards (Sleep, Recovery & Heart, Workouts, Body & Vitals), horizontal category filter chips, and rich 2-column metric tiles with category tinting and clear data hierarchy.
+**Approach:** Compute today's local-date aggregates (from `aggregate_buckets` first, falling back to summing today's cached raw records) for every cumulative metric (`STEPS`, `DISTANCE`, `ACTIVE_CALORIES_BURNED`, `TOTAL_CALORIES_BURNED`, `ELEVATION_GAINED`, `FLOORS_CLIMBED`, `HYDRATION`, `WHEELCHAIR_PUSHES`, `ACTIVITY_INTENSITY`), label them clearly as `Today` (or `Latest · <date>` when no record exists today), and redesign Explore with 2-click quick lens cards (Sleep, Recovery & Heart, Workouts, Body & Vitals) plus **all** metrics under each category heading in a uniform-height 2-column card grid (no category filter tabs/chips, and no shrunk empty-metric chips — empty metrics render the exact same box size showing `—` / `No data`).
 
 ## Boundaries & Constraints
 
@@ -40,7 +40,7 @@ context:
 |----|----------|--------------|---------------------------|----------------|
 | E13-REQ-04 | Cumulative metric has today aggregate bucket | `STEPS_COUNT` bucket = `7006`, latest raw row = `13` | Explore shows `7,006 steps` with subtitle `Today` | Missing bucket sums today's raw records |
 | E13-REQ-05 | Cumulative metric has multiple raw rows today, no bucket | 18 step rows summing to `17,100` on today's date | Explore sums today's rows (`17,100 steps · Today`) | Falls back to latest row with date badge if none today |
-| E13-REQ-06 | Category quick filter & lens hub | User opens Explore | Top 2×2 Quick Hub cards (Sleep, Cardio, Workouts, Body) + scrollable category chips (`All`, `Activity`, `Heart`, `Sleep`, `Body`, `Vitals`, ...) for 1–2 click navigation | Search filters across all 42 metrics |
+| E13-REQ-06 | Uniform category grid (no tabs) | User opens Explore | Top 2×2 Quick Hub cards (Sleep, Cardio, Workouts, Body), zero category filter tabs/chips, and ALL metrics under each category heading rendered sequentially in identical-size 2-column boxes (empty metrics show `—` / `No data` in the exact same card size) | Search filters across all 42 metrics |
 | E13-REQ-07 | Permission revoked | `ACTIVE_CALORIES_BURNED` revoked after load | Value vanishes immediately; denied card appears with 1-tap `Grant access` | Unavailable types excluded from request set |
 
 </frozen-after-approval>
@@ -61,5 +61,5 @@ context:
 **Acceptance Criteria:**
 - E13-REQ-04: WHEN `aggregate_buckets` contains a value for today, the system shall display that today total instead of the latest raw delta row.
 - E13-REQ-05: WHEN a cumulative metric has raw records on today's local date without an aggregate bucket, the system shall sum today's records and display the `Today` label.
-- E13-REQ-06: WHEN the user lands on Explore, the system shall present 2×2 Quick Hub cards and category chips so any primary screen or metric opens in at most 2 taps.
+- E13-REQ-06: WHEN the user lands on Explore, the system shall present 2×2 Quick Hub cards and display ALL metrics under each category heading in uniform-size 2-column boxes (including `No data` cards) with zero horizontal category filter tabs.
 - E13-REQ-07: WHEN a metric's permission is revoked, the system shall immediately clear its cached total and show an isolated `Grant access` action.

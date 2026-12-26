@@ -80,7 +80,9 @@ fun AppStateRepository.observeLocalUserProfile(): Flow<LocalUserProfile> {
     val base = combine(ageFlow, sexFlow, hrFlow, dmFlow) { age, sex, hr, dm ->
         LocalUserProfile(
             ageYears = age?.toIntOrNull()?.takeIf { it in 13..120 },
-            biologicalSex = sex?.let { raw -> BiologicalSex.entries.firstOrNull { it.name == raw.uppercase() } },
+            biologicalSex = sex?.let { raw ->
+                BiologicalSex.entries.firstOrNull { it.name == raw.trim().uppercase(java.util.Locale.ROOT) }
+            },
             measuredHrMaxBpm = hr?.toIntOrNull()?.takeIf { it in 100..230 },
             diabetesContext = dm.equals("true", ignoreCase = true),
         )

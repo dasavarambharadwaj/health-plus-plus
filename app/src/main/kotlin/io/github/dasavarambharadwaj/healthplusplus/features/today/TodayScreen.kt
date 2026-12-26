@@ -7,7 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1734,13 +1736,16 @@ private fun QuickPill(
 }
 
 /**
- * Proven, silky-smooth `Edit focus` screen powered by `sh.calvin.reorderable:reorderable:3.1.0`
- * inside a single continuous 6-row `LazyHorizontalGrid`:
- * - Swipe left/right smoothly across all columns & pages (no page buttons needed).
- * - **Long-press & drag** ANY **`metric box small`** (`1x2`, span 1) or **`metric box large`**
- *   (`3x2`, span 3) — live sibling animations + native built-in horizontal edge auto-scroll!
- * - Zero cap on `metric box large` count; overflows cleanly to Page 2, Page 3, Page 4+.
+ * Paged 4×6 `Edit focus` editor:
+ * - Every page groups **both columns together as ONE rounded screen card** inside a
+ *   `HorizontalPager` (matching the Overview screen 1:1 — zero detached scrolling columns).
+ * - Long-press & drag any **`metric box small`** (`1×2`) or **`metric box large`** (`3×2`)
+ *   to swap/reposition inside the 4×6 page using [FocusGridCatalog.moveBox].
+ * - Tap a box to select it and move it cleanly to the previous/next page in 1 tap.
+ * - Picker below is grouped into clean human categories (`Activity`, `Sleep & Recovery`,
+ *   `Heart & Vitals`, `Body & More`).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun EditFocusScreen(
     state: TodayUiState,
@@ -1755,24 +1760,17 @@ private fun EditFocusScreen(
     val focusColors = LocalHealthFocusColors.current
     val colors = LocalHealthColors.current
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
-    // Keep live drag order locally for 120fps reorder animations, then persist packed 4x6 layout on drop.
-    var editItems by remember(layout) {
-        mutableStateOf(FocusGridCatalog.toOrderedSequence(layout))
-    }
-    val lazyGridState = rememberLazyGridState()
-    val snapFlingBehavior = rememberSnapFlingBehavior(lazyGridState = lazyGridState)
-    val reorderableState = rememberReorderableLazyGridState(lazyGridState) { from, to ->
-        val fromIdx = editItems.indexOfFirst { it.id == from.key }
-        val toIdx = editItems.indexOfFirst { it.id == to.key }
-        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
-            editItems = editItems.toMutableList().apply {
-                add(toIdx, removeAt(fromIdx))
-            }
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-    val placedIds = remember(editItems) { editItems.map { it.id }.toSet() }
+    var editLayout by remember(layout) { mutableStateOf(layout) }
+    val pageCount = remember(editLayout) { FocusGridCatalog.pageCount(editLayout) }
+    val pagerState = rememberPagerState(pageCount = { pageCount })
+    var selectedBoxId by remember { mutableStateOf<String?>(null) }
+    var draggingBoxId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val placedIds = remember(editLayout) { editLayout.map { it.id }.toSet() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
 
     Column(
         modifier = modifier
@@ -1809,15 +1807,16 @@ private fun EditFocusScreen(
                 modifier = Modifier
                     .testTag("today_edit_button")
                     .clip(RoundedCornerShape(percent = 50))
+                    .background(focusColors.editPillBg)
                     .clickable(role = Role.Button) {
-                        onReplaceFocusLayout(FocusGridCatalog.packOrderedSequence(editItems))
+                        onReplaceFocusLayout(editLayout)
                         onClose()
                     }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(
                     text = "Save",
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
                     color = focusColors.editPillInk,
                 )
             }
@@ -1831,70 +1830,169 @@ private fun EditFocusScreen(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Hold & drag any box anywhere — auto-scrolls across pages",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                color = colors.inkSecondary,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Page ${pagerState.currentPage + 1} of $pageCount · Hold & drag to reorder",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                    color = colors.inkSecondary,
+                )
+                val sel = selectedBoxId?.let { id -> editLayout.firstOrNull { it.id == id } }
+                if (sel != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (sel.page > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(focusColors.editPillBg)
+                                    .clickable(role = Role.Button) {
+                                        val next = FocusGridCatalog.moveBox(editLayout, sel.id, sel.page - 1, sel.row, sel.col)
+                                        editLayout = next
+                                        onReplaceFocusLayout(next)
+                                        scope.launch { pagerState.animateScrollToPage((sel.page - 1).coerceAtLeast(0)) }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text("← Page ${sel.page}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = focusColors.editPillInk)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(focusColors.editPillBg)
+                                .clickable(role = Role.Button) {
+                                    val targetPage = sel.page + 1
+                                    val next = FocusGridCatalog.moveBox(editLayout, sel.id, targetPage, sel.row, sel.col)
+                                    editLayout = next
+                                    onReplaceFocusLayout(next)
+                                    scope.launch { pagerState.animateScrollToPage(targetPage) }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text("Page ${sel.page + 2} →", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = focusColors.editPillInk)
+                        }
+                    }
+                }
+            }
 
-            // Single continuous 6-row LazyHorizontalGrid powered by sh.calvin.reorderable:3.1.0
-            BoxWithConstraints(
+            // Discrete 4×6 page screens: BOTH columns stay grouped together as ONE screen card.
+            HorizontalPager(
+                state = pagerState,
+                pageSpacing = 12.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(FOCUS_PAGE_HEIGHT + 8.dp)
-                    .clip(RoundedCornerShape(HealthRadii.Large))
-                    .background(focusColors.surfaceEmpty.copy(alpha = 0.55f))
-                    .border(1.dp, focusColors.surfaceHigh, RoundedCornerShape(HealthRadii.Large))
-                    .padding(4.dp)
-                    .testTag("edit_grid_page_0"),
-            ) {
-                val colWidth = (maxWidth - FOCUS_GRID_GAP) / 2f
-                LazyHorizontalGrid(
-                    rows = GridCells.Fixed(FocusGridCatalog.GRID_ROWS),
-                    state = lazyGridState,
-                    flingBehavior = snapFlingBehavior,
-                    horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
-                    verticalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+                    .testTag("edit_grid_pager"),
+            ) { pageIndex ->
+                val pageBoxes = remember(editLayout, pageIndex) {
+                    editLayout.filter { it.page == pageIndex }
+                }
+                Surface(
+                    shape = RoundedCornerShape(HealthRadii.Large),
+                    color = focusColors.surfaceEmpty.copy(alpha = 0.55f),
                     modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("edit_grid_pager"),
+                        .fillMaxWidth()
+                        .border(1.dp, focusColors.surfaceHigh, RoundedCornerShape(HealthRadii.Large))
+                        .padding(8.dp)
+                        .testTag("edit_grid_page_$pageIndex"),
                 ) {
-                    items(
-                        items = editItems,
-                        key = { it.id },
-                        span = { box -> GridItemSpan(box.rowSpan) },
-                    ) { box ->
-                        ReorderableItem(reorderableState, key = box.id) { isDragging ->
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(FOCUS_PAGE_HEIGHT),
+                    ) {
+                        val gap = FOCUS_GRID_GAP
+                        val colWidth = (maxWidth - gap) / 2f
+                        val colStepPx = with(density) { (colWidth + gap).toPx() }
+                        val rowStepPx = with(density) { (SMALL_TILE_HEIGHT + gap).toPx() }
+
+                        // Empty 4×6 placeholders for this page
+                        for (r in 0 until FocusGridCatalog.GRID_ROWS) {
+                            for (c in listOf(0, FocusGridCatalog.COL_STEP)) {
+                                if (pageBoxes.none { it.occupies(r, c) }) {
+                                    val x = if (c == 0) 0.dp else colWidth + gap
+                                    val y = (SMALL_TILE_HEIGHT + gap) * r
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = x, y = y)
+                                            .size(width = colWidth, height = SMALL_TILE_HEIGHT)
+                                            .clip(RoundedCornerShape(HealthRadii.Small))
+                                            .background(focusColors.surfaceEmpty),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Placed boxes inside this grouped 4×6 page
+                        for (box in pageBoxes) {
                             val isLarge = box.kind == FocusBoxKind.LARGE
+                            val isDragging = draggingBoxId == box.id
+                            val isSelected = selectedBoxId == box.id
                             val radius = if (isLarge) HealthRadii.Large else HealthRadii.Small
+                            val x = if (box.col == 0) 0.dp else colWidth + gap
+                            val y = (SMALL_TILE_HEIGHT + gap) * box.row
+                            val h = if (isLarge) LARGE_TILE_HEIGHT else SMALL_TILE_HEIGHT
                             val metric = metricsByKey[box.metricKey]
 
                             Box(
                                 modifier = Modifier
-                                    .width(colWidth)
-                                    .fillMaxHeight()
-                                    .zIndex(if (isDragging) 10f else 1f)
+                                    .offset(x = x, y = y)
+                                    .size(width = colWidth, height = h)
+                                    .zIndex(if (isDragging) 10f else if (isSelected) 5f else 1f)
                                     .graphicsLayer {
-                                        val s = if (isDragging) 1.04f else 1f
-                                        scaleX = s
-                                        scaleY = s
-                                        shadowElevation = if (isDragging) 20f else 0f
+                                        if (isDragging) {
+                                            translationX = dragOffsetX
+                                            translationY = dragOffsetY
+                                            scaleX = 1.04f
+                                            scaleY = 1.04f
+                                            shadowElevation = 18f
+                                        }
                                     }
                                     .then(
-                                        if (isDragging) {
+                                        if (isDragging || isSelected) {
                                             Modifier.border(2.dp, focusColors.editPillInk, RoundedCornerShape(radius))
                                         } else {
                                             Modifier
                                         },
                                     )
-                                    .longPressDraggableHandle(
-                                        onDragStarted = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        },
-                                        onDragStopped = {
-                                            onReplaceFocusLayout(FocusGridCatalog.packOrderedSequence(editItems))
-                                        },
-                                    ),
+                                    .pointerInput(box.id, pageIndex, colStepPx, rowStepPx, editLayout) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectedBoxId = box.id
+                                                draggingBoxId = box.id
+                                                dragOffsetX = 0f
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggingBoxId = null
+                                                dragOffsetX = 0f
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragEnd = {
+                                                val targetCol = if (box.col + (dragOffsetX / colStepPx).roundToInt() * FocusGridCatalog.COL_STEP >= FocusGridCatalog.COL_STEP) {
+                                                    FocusGridCatalog.COL_STEP
+                                                } else {
+                                                    0
+                                                }
+                                                val targetRow = (box.row + (dragOffsetY / rowStepPx).roundToInt())
+                                                    .coerceIn(0, FocusGridCatalog.GRID_ROWS - box.rowSpan)
+                                                val next = FocusGridCatalog.moveBox(editLayout, box.id, pageIndex, targetRow, targetCol)
+                                                editLayout = next
+                                                onReplaceFocusLayout(next)
+                                                draggingBoxId = null
+                                                dragOffsetX = 0f
+                                                dragOffsetY = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetX += dragAmount.x
+                                                dragOffsetY += dragAmount.y
+                                            },
+                                        )
+                                    },
                             ) {
                                 if (isLarge) {
                                     val spec = FocusGridCatalog.largeSpec(box.id)
@@ -1904,7 +2002,7 @@ private fun EditFocusScreen(
                                             metric = metric,
                                             focusColors = focusColors,
                                             testTag = "edit_box_${box.id}",
-                                            onClick = {},
+                                            onClick = { selectedBoxId = if (isSelected) null else box.id },
                                         )
                                     }
                                 } else if (metric != null) {
@@ -1912,11 +2010,11 @@ private fun EditFocusScreen(
                                         metric = metric,
                                         focusColors = focusColors,
                                         testTag = "edit_box_${box.id}",
-                                        onClick = {},
+                                        onClick = { selectedBoxId = if (isSelected) null else box.id },
                                     )
                                 }
 
-                                if (editItems.size > 1 && !isDragging) {
+                                if (editLayout.size > 1 && !isDragging) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
@@ -1927,6 +2025,7 @@ private fun EditFocusScreen(
                                             .background(MaterialTheme.colorScheme.secondaryContainer)
                                             .border(1.5.dp, focusColors.background, CircleShape)
                                             .clickable(role = Role.Button) {
+                                                if (selectedBoxId == box.id) selectedBoxId = null
                                                 onRemoveFocusBox(box.id)
                                             },
                                         contentAlignment = Alignment.Center,
@@ -1947,7 +2046,41 @@ private fun EditFocusScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            // Page indicator dots matching Overview
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(pageCount) { idx ->
+                    val active = pagerState.currentPage == idx
+                    val dotW by animateDpAsState(
+                        targetValue = if (active) 20.dp else 7.dp,
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        label = "edit_dot_w",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(percent = 50))
+                            .clickable(role = Role.Button) {
+                                scope.launch { pagerState.animateScrollToPage(idx) }
+                            }
+                            .padding(horizontal = 3.dp, vertical = 4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = dotW, height = 7.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.onBackground
+                                    else colors.inkSecondary.copy(alpha = 0.45f),
+                                ),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "Add tiles",
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
@@ -1981,7 +2114,7 @@ private fun EditFocusScreen(
                                             spec.id,
                                             FocusBoxKind.LARGE,
                                             spec.metricKey,
-                                            lazyGridState.firstVisibleItemIndex / 2,
+                                            pagerState.currentPage,
                                         )
                                     },
                                 )
@@ -2001,62 +2134,11 @@ private fun EditFocusScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Scores — configurable on any page",
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            TodayMetricCatalog.scoreDefinitions.chunked(2).forEach { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
-                ) {
-                    pair.forEach { definition ->
-                        val id = FocusGridCatalog.smallIdFor(definition.key)
-                        val selected = id in placedIds
-                        val preview = metricsByKey[definition.key] ?: TodayMetricValue(
-                            definition = definition,
-                            dataState = TodayMetricDataState.MISSING_DATA,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("today_picker_${definition.key}"),
-                        ) {
-                            Box(modifier = Modifier.alpha(if (selected) 0.42f else 1f)) {
-                                SmallFocusTile(
-                                    metric = preview,
-                                    focusColors = focusColors,
-                                    testTag = "today_picker_preview_${definition.key}",
-                                    onClick = {
-                                        onToggleFocusBox(
-                                            id,
-                                            FocusBoxKind.SMALL,
-                                            definition.key,
-                                            lazyGridState.firstVisibleItemIndex / 2,
-                                        )
-                                    },
-                                )
-                            }
-                            PickerPlusBadge(
-                                added = selected,
-                                focusColors = focusColors,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 2.dp, y = (-5).dp),
-                            )
-                        }
-                    }
-                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
                 text = "Metric boxes small (1×2) — 6 rows per 4×6 page",
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            if (editItems.size <= 1) {
+            if (editLayout.size <= 1) {
                 Text(
                     text = "Keep at least 1 metric box pinned.",
                     style = MaterialTheme.typography.bodySmall,
@@ -2064,48 +2146,100 @@ private fun EditFocusScreen(
                     modifier = Modifier.testTag("today_min_pinned_note"),
                 )
             }
-            state.pickerPool.filterNot { it.key in TodayMetricCatalog.scoreKeys }.chunked(2).forEach { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
-                ) {
-                    pair.forEach { definition ->
-                        val id = FocusGridCatalog.smallIdFor(definition.key)
-                        val selected = id in placedIds
-                        val preview = metricsByKey[definition.key] ?: TodayMetricValue(
-                            definition = definition,
-                            dataState = TodayMetricDataState.MISSING_DATA,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("today_picker_${definition.key}"),
-                        ) {
-                            Box(modifier = Modifier.alpha(if (selected) 0.42f else 1f)) {
-                                SmallFocusTile(
-                                    metric = preview,
+
+            val activityKeys = remember {
+                setOf(
+                    TodayMetricCatalog.KEY_STEPS,
+                    TodayMetricCatalog.KEY_DISTANCE,
+                    TodayMetricCatalog.KEY_ACTIVE_BURN,
+                    TodayMetricCatalog.KEY_TOTAL_BURN,
+                    TodayMetricCatalog.KEY_INTENSITY,
+                    TodayMetricCatalog.KEY_FLOORS,
+                    TodayMetricCatalog.KEY_CARDIO_LOAD,
+                )
+            }
+            val sleepRecoveryKeys = remember {
+                setOf(
+                    TodayMetricCatalog.KEY_SLEEP,
+                    TodayMetricCatalog.KEY_SLEEP_SCORE,
+                    TodayMetricCatalog.KEY_READINESS,
+                    TodayMetricCatalog.KEY_BIO_AGE,
+                )
+            }
+            val heartVitalsKeys = remember {
+                setOf(
+                    TodayMetricCatalog.KEY_HEART_RATE,
+                    TodayMetricCatalog.KEY_RESTING_HR,
+                    TodayMetricCatalog.KEY_HRV,
+                    TodayMetricCatalog.KEY_SPO2,
+                    TodayMetricCatalog.KEY_SKIN_TEMP,
+                )
+            }
+            val categorizedSmall = remember(state.pickerPool) {
+                listOf(
+                    "Activity" to state.pickerPool.filter { it.key in activityKeys },
+                    "Sleep & Recovery" to state.pickerPool.filter { it.key in sleepRecoveryKeys },
+                    "Heart & Vitals" to state.pickerPool.filter { it.key in heartVitalsKeys },
+                    "Body & More" to state.pickerPool.filterNot {
+                        it.key in activityKeys || it.key in sleepRecoveryKeys || it.key in heartVitalsKeys
+                    },
+                ).filter { it.second.isNotEmpty() }
+            }
+
+            categorizedSmall.forEach { (sectionTitle, defs) ->
+                Text(
+                    text = sectionTitle.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp,
+                    ),
+                    color = colors.inkSecondary,
+                    modifier = Modifier.padding(top = 6.dp, start = 2.dp),
+                )
+                defs.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+                    ) {
+                        pair.forEach { definition ->
+                            val id = FocusGridCatalog.smallIdFor(definition.key)
+                            val selected = id in placedIds
+                            val preview = metricsByKey[definition.key] ?: TodayMetricValue(
+                                definition = definition,
+                                dataState = TodayMetricDataState.MISSING_DATA,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("today_picker_${definition.key}"),
+                            ) {
+                                Box(modifier = Modifier.alpha(if (selected) 0.42f else 1f)) {
+                                    SmallFocusTile(
+                                        metric = preview,
+                                        focusColors = focusColors,
+                                        testTag = "today_picker_preview_${definition.key}",
+                                        onClick = {
+                                            onToggleFocusBox(
+                                                id,
+                                                FocusBoxKind.SMALL,
+                                                definition.key,
+                                                pagerState.currentPage,
+                                            )
+                                        },
+                                    )
+                                }
+                                PickerPlusBadge(
+                                    added = selected,
                                     focusColors = focusColors,
-                                    testTag = "today_picker_preview_${definition.key}",
-                                    onClick = {
-                                        onToggleFocusBox(
-                                            id,
-                                            FocusBoxKind.SMALL,
-                                            definition.key,
-                                            lazyGridState.firstVisibleItemIndex / 2,
-                                        )
-                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 2.dp, y = (-5).dp),
                                 )
                             }
-                            PickerPlusBadge(
-                                added = selected,
-                                focusColors = focusColors,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 2.dp, y = (-5).dp),
-                            )
                         }
+                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
-                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

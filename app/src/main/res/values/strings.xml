@@ -1,7 +1,12 @@
 <resources>
     <string name="app_name">health ++</string>
     <string name="rationale_title">Privacy &amp; Data Rationale</string>
-    <string name="widget_activity_label">Activity &amp; Steps</string>
-    <string name="widget_sleep_recovery_label">Sleep &amp; Recovery</string>
-    <string name="widget_workouts_track_label">Workouts &amp; Today\'s Track</string>
+    <string name="widget_1_label">1 Metric</string>
+    <string name="widget_2_label">2 Metrics</string>
+    <string name="widget_3_label">3 Metrics</string>
+    <string name="widget_4_label">4 Metrics</string>
+    <string name="widget_6_label">6 Metrics</string>
+    <string name="widget_8_label">8 Metrics</string>
+    <string name="widget_10_label">10 Metrics</string>
+    <string name="widget_config_title">Configure widget</string>
 </resources>

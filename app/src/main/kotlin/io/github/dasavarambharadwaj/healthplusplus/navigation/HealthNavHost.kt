@@ -2,6 +2,12 @@ package io.github.dasavarambharadwaj.healthplusplus.navigation
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -350,6 +356,30 @@ fun HealthNavHost(
         NavHost(
             navController = navController,
             startDestination = HealthRoutes.TODAY,
+            enterTransition = {
+                slideInHorizontally(
+                    initialOffsetX = { fullWidth -> fullWidth / 10 },
+                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                ) + fadeIn(animationSpec = tween(durationMillis = 160))
+            },
+            exitTransition = {
+                slideOutHorizontally(
+                    targetOffsetX = { fullWidth -> -fullWidth / 12 },
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                ) + fadeOut(animationSpec = tween(durationMillis = 130))
+            },
+            popEnterTransition = {
+                slideInHorizontally(
+                    initialOffsetX = { fullWidth -> -fullWidth / 12 },
+                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                ) + fadeIn(animationSpec = tween(durationMillis = 160))
+            },
+            popExitTransition = {
+                slideOutHorizontally(
+                    targetOffsetX = { fullWidth -> fullWidth / 10 },
+                    animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                ) + fadeOut(animationSpec = tween(durationMillis = 130))
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),

@@ -64,6 +64,7 @@ class YouViewModel(
     private val sources = MutableStateFlow<List<String>>(emptyList())
     private val exportStatus = MutableStateFlow<String?>(null)
     private val pendingTheme = MutableStateFlow<StoredThemePreference?>(null)
+    private val pendingProfile = MutableStateFlow<LocalUserProfile?>(null)
 
     private val targetsFlow = appStateRepository.observeRoutineTargets()
 
@@ -71,7 +72,9 @@ class YouViewModel(
         combine(appStateRepository.observeThemePreference(), pendingTheme) { persisted, pending ->
             pending ?: persisted
         },
-        appStateRepository.observeLocalUserProfile(),
+        combine(appStateRepository.observeLocalUserProfile(), pendingProfile) { persisted, pending ->
+            pending ?: persisted
+        },
         permissionStateRepository.observeSnapshots(),
         targetsFlow,
         combine(sources, exportStatus) { s, m -> s to m },
@@ -167,9 +170,12 @@ class YouViewModel(
     }
 
     fun saveProfile(transform: (LocalUserProfile) -> LocalUserProfile) {
-        val next = transform(uiState.value.profile)
+        val base = pendingProfile.value ?: uiState.value.profile
+        val next = transform(base)
+        pendingProfile.value = next
         viewModelScope.launch {
             appStateRepository.saveLocalUserProfile(next, clockEpochMs())
+            if (pendingProfile.value == next) pendingProfile.value = null
         }
     }
 
