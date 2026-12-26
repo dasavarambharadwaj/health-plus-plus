@@ -1,4 +1,7 @@
 <resources>
     <string name="app_name">health ++</string>
     <string name="rationale_title">Privacy &amp; Data Rationale</string>
+    <string name="widget_activity_label">Activity &amp; Steps</string>
+    <string name="widget_sleep_recovery_label">Sleep &amp; Recovery</string>
+    <string name="widget_workouts_track_label">Workouts &amp; Today\'s Track</string>
 </resources>

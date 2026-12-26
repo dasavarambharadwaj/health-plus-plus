@@ -1,6 +1,6 @@
 ---
 name: Local Health Connect (Material 3 Expressive — Google Health Focus Grid + Track Spine)
-description: Material 3 Expressive visual system combining Android wallpaper dynamic colors, expressive motion physics, a swipeable Google Health-style Focus top grid (2x2 widget cards + 1x2 compact number tiles), and an open-canvas Today's Track timeline spine with grayed-out planned items.
+description: Material 3 Expressive visual system combining Android wallpaper dynamic colors, expressive motion physics, a swipeable Google Health-style 4x6 Focus top grid, an open-canvas Today's Track timeline spine, and locked Epic 2 UX variants for Today 3.3, Explore, Sleep/Recovery, Adaptive Workouts, Visual Body/Clinical, Interactive You Hub, Glance Widgets, and Quiet Citations.
 colors:
   surface-base: '#F4F7F0'
   surface-container: '#E6EEDB'
@@ -38,15 +38,15 @@ typography:
   metric-primary-line:
     note: 'Android Title Small / Body Medium · Tabular numerals (tnum) · Bold below visual'
   headline:
-    note: 'Android Headline Small · ExtraBold (Today)'
+    note: 'Android Headline Small · ExtraBold (Today / Explore / You)'
   track-title:
     note: 'Android Body Medium · Bold (13sp, crisp 2-line max)'
   body:
     note: 'Android Body Small · Regular/Medium (11.5sp muted metadata)'
 rounded:
   sm: 12px
-  md: 20px
-  lg: 24px
+  md: 18px
+  lg: 26px
   xl: 34px
   full: 9999px
 spacing:
@@ -57,12 +57,12 @@ spacing:
   '5': 22px
   '6': 32px
 components:
-  top-metric-carousel:
-    track-color: '{colors.track-bg}'
-    arc-primary: '{colors.primary}'
-    value-accent: '{colors.primary}'
-    dot-active: '{colors.primary}'
-    dot-inactive: '{colors.border-subtle}'
+  focus-grid:
+    rows: 6
+    cols: 2
+    locked-height: '417dp'
+    large-tile: '3x2 (204dp tall, 26dp radius)'
+    small-tile: '1x2 (62dp tall, 18dp radius)'
   today-track-spine:
     line-recorded: '{colors.primary-soft}'
     line-planned-dashed: '{colors.border-subtle}'
@@ -79,52 +79,55 @@ components:
 
 ## Brand & Style
 
-This app presents local Google Health Connect data with calm, text-first **Material You Expressive** clarity (`Jetpack Compose` + `Material 3` + `Jetpack Glance`):
+This app presents 100% local, read-only Google Health Connect data with calm, visual-first **Material 3 Expressive** clarity (`Jetpack Compose` + `MaterialExpressiveTheme` + `MotionScheme.expressive()` + `Jetpack Glance`):
 
-1. **Google Health M3E Fixed 6-Row Focus Grid (`HorizontalPager`):** Locked `417dp` page height across every page (zero jumping on swipe), modeled on [google-health-m3e-prototype.html](google-health-m3e-prototype.html):
-   - **Standard Page (Page 1):** Top 3 rows hold **2 Large `3×2` cards side-by-side** (`204dp` tall = `3 × 62dp + 2 × 9dp`, `26dp` radius — 7-day bar card or giant thick circular ring with overflow `+X%` pill), and bottom 3 rows hold **6 Small `1×2` tiles** (`62dp` tall, `18dp` radius).
-   - **Expanded Pages (Pages 2+):** Fixed **6 rows × 2 cols = 12 Small `1×2` slots** — empty slots remain visibly reserved (`surfaceEmpty`).
-   - **Small `1×2` Tile:** Inline horizontal progress fill across category-tinted track (teal activity, amber intensity, purple sleep, blue clinical, neutral vitals), pill/circle/starburst icon badge, label, bold `tnum` value, and `"No data"` muted fallback.
-   - **Full-Screen `Edit focus` Picker:** `← Edit focus · Save` with `Large (3×2)` and `Small (1×2)` 2-column pickers, blue `+` badges, and dimmed already-added tiles.
-   - **Read-Only Quick Strip:** `↻ Sync · Explore · Sources` pills above the rounded `Today's Track` card (zero AI Coach / write-back controls per `INV-1`–`INV-3`).
-2. **Today's Track (Concept `#1` — M3E Upgraded Spine):** Live kicker header (`TODAY'S TRACK` + `X logged · Y upcoming`) above a rounded `26dp` tonal card containing the vertical solid/dashed timeline with category-colored nodes (`purple` sleep, `teal` workouts, `blue` summary/now, dashed hollow ring at `56%` opacity for planned HC sessions and local routine targets). Tapping any node expands an inline detail box (`animateContentSize`) showing source provenance, raw details, and `Open Workout Detail`.
+1. **Navigation (Locked — PRD Precedence):** Bottom 3-tab pill nav strictly uses **`Today` / `Explore` / `You`** (never `Today / Vitals / Workouts`). Sync runs via **pull-to-refresh** (no `Sync` pill button on `Today`).
+2. **Google Health M3E Fixed 4×6 Focus Grid (`HorizontalPager`):** Locked `417dp` page height across every page (zero jumping on swipe), supporting unlimited **`metric box large` (`3×2`, `204dp`, `26dp` radius)** and **`metric box small` (`1×2`, `62dp`, `18dp` radius)** with drag-and-drop editing and automatic Page 3+ overflow.
+3. **Today's Track (Concept `#1` — M3E Upgraded Spine):** Live kicker header (`TODAY'S TRACK` + `X logged · Y upcoming`) above a rounded `26dp` tonal card with vertical solid/dashed timeline nodes (`purple` sleep, `teal` workouts, `blue` summary/now, dashed hollow ring at `~56%` opacity for planned HC sessions and local routine targets). Tapping expands inline provenance and raw detail.
+4. **Epic 2 Evidence-Based Visual Language (`INV-3`, `INV-4`):** Zero black-box vendor scores (`Sleep Score`, `Readiness Score`, `Fitness Age`, `ACWR risk`, hard-coded `10k` minimum, `GMI`). Every screen surfaces visual baselines, mini-charts, and quiet `ⓘ` institutional citation pills opening the full formula/caveat/DOI sheet.
+
+## Locked Epic 2 Screen Choices (Author Sign-Off `2026-12-26`)
+
+| Surface | Locked Variant | Refinement Contract |
+| --- | --- | --- |
+| **1. Today (`E03` Story `3.3`)** | **V1 — Date-Ribbon Focus Grid** | Locked. 7-day equal-width pill strip at top; tiles with no record today fall back to latest cached reading with subtle muted/amber date chip; all 42 record types selectable. |
+| **2. Explore Hub (`E07`)** | **V1 — Editorial Lens Stack** | **Upgrade:** More vibrant category tonal fills and richer inline data (7d sparklines, sleep-stage ribbon, SWC range dot, strength pips, BP/SpO2 chips) inside each lens card. |
+| **3. Sleep, Recovery & Cardio (`E07`)** | **V4 — Stacked Hypnogram & Vitals Waterfall** | Locked. Overnight hypnogram, HR curve, and HRV samples aligned on one shared time axis; site-locked skin temp, resp rate, SRI, VO2max, Tanaka HRmax below. |
+| **4. Workouts & Routes (`E08`)** | **V1 — Offline Route Hero + `%HRR` Zone Bars** | **Upgrade:** **Adaptive per workout type & available data** — show offline SVG route only when GPS exists, power/cadence only when recorded, sets/volume for strength, calm HR/duration for yoga/mobility. Never show empty dead boxes. |
+| **5. Body & Clinical Vitals (`E09`)** | **B1 — Vibrant Gauge Grid (Locked `2026-12-26`)** | Replaces text-heavy V1. Hero BP 4-segment pill bar + marker, radial SpO2 arc, Temp pill gauge, Weight area sparkline, BMI/BF dual bars, Lean/Bone/Water strip, CGM vertical stacked bar; details tucked behind `ⓘ` Citation Sheet. |
+| **6. You Hub (`E10`)** | **V2 — My Device & Data Dashboard** | **Upgrade:** Keep V2 theme/layout (zero-network shield, permission coverage ring, wearable chips, color swatches, rule-unlock counter, JSON/CSV buttons) and make every control fully interactive. |
+| **7. Glance Widgets (`E04`–`E06`)** | **V1 — M3E Focus Tiles Widgets** | Locked. `2×2`, `4×2`, and `4×3` widgets mirror the Focus grid progress-fill tiles and `Today's Track` mini-spine using `GlanceTheme` + off-screen bitmaps. |
+| **8. Citations & States (`E07` Shared)** | **V1 — Quiet Footnote Pill + Full Sheet** | Locked. Subtle `ⓘ [Institution Year]` pill keeps primary screens clean; tapping opens the bottom sheet with non-diagnostic summary, rule window, formula, caveats, and DOI links. |
+
+See [EXPERIENCE.md](EXPERIENCE.md) for adaptive workout rules, visual-first Body/Clinical component specs, and interactive You Hub states. See [health-pp-epic2-v2-refinements.html](health-pp-epic2-v2-refinements.html) for the updated interactive mockups for Pages 2, 4, 5, and 6.
 
 ## Colors
 
-- **Strict Single-Hue Monochrome Ramp:** All rings, numbers, active dots, and Today's Track lines stay strictly inside one wallpaper-derived tonal family (`{colors.primary}`, `{colors.primary-soft}`, `{colors.primary-container}`, `{colors.track-bg}`). Never introduce contrasting off-theme cyan/teal accents alongside green/terracotta/lilac seeds.
-- **Dynamic Wallpaper First (Android 12+):** Both the Compose UI (`dynamicLightColorScheme` / `dynamicDarkColorScheme`) and Glance widgets (`GlanceTheme`) derive tonal palettes from the user's wallpaper (supported on Pixel, Samsung One UI 4+ Color Palette, and stock Android).
-- **Sage Meadow Fallback + Optional AMOLED:** Ships Sage, Ocean, Terracotta, and Lilac static seed fallbacks, with Light, Dark, and pure black AMOLED (`{colors.surface-amoled-dark}` `#000000`) modes.
+- **Category Accent Ramps (M3E Default) + Dynamic Wallpaper First:** Compose (`dynamicLightColorScheme` / `dynamicDarkColorScheme`) and Glance (`GlanceTheme`) derive tonal palettes from the user's wallpaper on Android 12+.
+- **Category Semantics (Default M3E Palette):** Activity/Steps (`teal`), Intensity/MVPA/Load (`amber`), Sleep/Recovery (`purple`), Heart/HRV/Clinical (`blue`).
+- **4 Static Fallback Seeds + AMOLED:** Ships **Sage**, **Ocean**, **Terracotta**, and **Lilac** static seed fallbacks, with **Light**, **Dark**, and pure black **AMOLED (`#000000`)** modes.
+- **Clinical Reference Colors (Non-Diagnostic):** Used strictly on educational reference bands (`status-recovery-high`, `status-recovery-mid`, `status-alert`) paired with quiet `ⓘ` citations.
 
 ## Typography
 
 - **Platform Native Material 3 Scale:** Inherits Android M3 type roles and respects system `sp` scaling.
-- **Tabular Numerals (`tnum`):** Applied to all orbital percentages, hero vitals numbers, and timeline timestamps.
-- **Calm 2-Line Cap:** No multi-stat subtitles, nested chips, or developer record names inside mobile tiles or timeline rows.
-
-## Layout & Spacing
-
-- **Breathable Vertical Rhythm:** `22dp` horizontal/top padding (`20dp` side margins on compact screens), `22dp` section gaps across Header (`Today` + `Edit (N)`), 3-Slot Carousel + Dots + hairline divider, Today's Track, and 3-Tab Bottom Pill Nav (`Today`, `Vitals`, `Workouts`).
-- **3-Up Configurable Pagination:** Users tap `Edit (N)` (or cards in the full Health Connect catalog) to pin/unpin metrics; pages always group 3-up so nothing squeezes or overflows horizontally.
+- **Tabular Numerals (`tnum`):** Applied to all orbital percentages, hero vitals numbers, charts, and timeline timestamps.
+- **Minimal-Text Rule:** Short labels + hero numbers first; explanations, formulas, and citations belong inside the expandable `ⓘ` bottom sheet (never paragraphs on cards).
 
 ## Elevation & Depth
 
-- **Open-Canvas Surface:** `{colors.surface-base}` / `{colors.surface-amoled-dark}` hosts both the top metric slots and Today's Track without heavy card borders; only the `Edit` pill, active nav pill (`{colors.primary-container}`), and Glance widget shells (`{rounded.lg}`) carry tonal fills.
+- **Open-Canvas Surface:** `{colors.surface-base}` / `{colors.surface-amoled-dark}` hosts the Focus grid, Explore lenses, and dashboard; rounded `18dp`–`26dp` tonal fills carry hierarchy without heavy borders.
 
 ## Shapes
 
-- **Clean Rings & Pills:** `StrokeCap.Round` thin `5dp` progress arcs, `{rounded.full}` for page dots, `Edit` chip, and bottom tab pill; `{rounded.lg}` (`24px`) for Glance widgets (`SizeMode.Responsive`).
-
-## Components
-
-- **Top Metric Carousel (`components.top-metric-carousel`):** 3 equal columns aligned to a consistent `58dp` visual zone + 2-line caption, with animated pill-dot indicators (`18dp` active vs `6dp` inactive).
-- **Today's Track Spine (`components.today-track-spine`):** Vertical `2dp` `{colors.primary-soft}` spine + `12dp` filled nodes for recorded events; transitions cleanly to a dashed `{colors.border-subtle}` spine + hollow dashed nodes at `~50%` opacity for planned Health Connect (`PlannedExerciseSessionRecord`) and local schedule events.
-- **Glance Widget Suite (`components.glance-widget-container`):** Mirrors the locked top slots and Today's Track (`Top 3 Metrics 4x2`, `Vitals Strip 4x2`, `Today's Track 4x3`) using `GlanceTheme` + off-screen Canvas/Vico rendering.
+- **Expressive Rounded Forms:** `18dp` small tiles, `26dp` large cards/bottom sheets, `StrokeCap.Round` arcs, `9999dp` full pills for date ribbon, tabs, badges, and bottom nav.
 
 ## Do's and Don'ts
 
 | Do | Don't |
-|---|---|
-| Show at most 2 values + label per metric slot | Pack mini-bars, baseline dot tracks, or multi-stat subtitles into top slots |
-| Use thin `%` rings only for daily additive goals | Put fake goal percentages on HRV, RHR, BP, or Sleep |
-| Keep every chart, dot, and line in one monochrome theme hue | Mix contrasting light-blue/teal accents into non-blue themes |
-| Render planned sessions grayed out on a dashed spine | Invent planned sleep data as if it came from Health Connect |
+| --- | --- |
+| Keep cards visual-first (hero value + chart/arc/bar + tiny `ⓘ` pill) | Fill cards with explanatory paragraphs or raw Kotlin `*Record` class names |
+| Adapt Workout detail strictly to the sensors/data recorded for that session | Show empty GPS maps on indoor runs/strength or empty power charts on walks |
+| Use thin `%` rings / bars only for daily additive goals (Steps, MVPA) | Put fake goal percentages or 0–100 vendor scores on HRV, RHR, Sleep, or Recovery |
+| Frame clinical bands as educational references with quiet `ⓘ` sheet | Use diagnostic labels ("You have hypertension", "high injury risk", "GMI/A1C") |
+| Use `Today / Explore / You` + pull-to-refresh | Re-introduce `Vitals / Workouts` tab labels or a `Sync` pill button |

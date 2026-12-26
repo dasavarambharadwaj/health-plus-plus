@@ -3,13 +3,19 @@ package io.github.dasavarambharadwaj.healthplusplus.features.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.CyclingPedalingCadencePayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseRouteStatus
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseSessionPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HeartRatePayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.PowerPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RecordPayloadCodec
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.StepsCadencePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.client.HealthPermissionState
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedRecordRow
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 data class WorkoutSegmentUi(
     val index: Int,
@@ -34,6 +41,20 @@ data class WorkoutLapUi(
     val distance: String?,
 )
 
+data class WorkoutRoutePointUi(
+    val latitude: Double,
+    val longitude: Double,
+)
+
+data class WorkoutHrZoneSummaryUi(
+    val lightMin: Int,
+    val moderateMin: Int,
+    val vigorousMin: Int,
+    val nearMaxMin: Int,
+    val methodLabel: String,
+    val avgBpm: Int,
+)
+
 data class WorkoutDetailUiModel(
     val recordId: String,
     val title: String,
@@ -47,6 +68,16 @@ data class WorkoutDetailUiModel(
     val laps: List<WorkoutLapUi>,
     val provenance: List<TodayProvenance>,
     val rawLines: List<String>,
+    // Adaptive E08 sensor fields (rendered only when recorded!)
+    val routePoints: List<WorkoutRoutePointUi> = emptyList(),
+    val routeConsentRequired: Boolean = false,
+    val srpeAu: Int? = null,
+    val hrZoneSummary: WorkoutHrZoneSummaryUi? = null,
+    val hrSeriesBpm: List<Double> = emptyList(),
+    val avgPowerWatts: Int? = null,
+    val avgCadence: Int? = null,
+    val cadenceUnit: String = "spm",
+    val cadenceSeries: List<Double> = emptyList(),
 )
 
 sealed interface WorkoutDetailUiState {
@@ -57,9 +88,9 @@ sealed interface WorkoutDetailUiState {
 }
 
 /**
- * Reads one cached exercise session by ID for the basic `WorkoutDetail` route (`E03-REQ-10`).
- * Gates reads on `PermissionStateRepository` so revoked Exercise permissions do not expose
- * cached rows (`INV-4`), and shows a calm not-found state for invalid/unsynced IDs.
+ * Adaptive workout detail loader (`E03-REQ-10` + `E08`). Automatically detects which sensors
+ * exist for each workout (GPS route, HR zones, power, cadence, strength segments, sRPE) so
+ * every exercise type renders only relevant data (`INV-1` offline vector route, `INV-3`, `INV-4`).
  */
 class WorkoutDetailViewModel(
     private val recordId: String,
@@ -93,24 +124,18 @@ class WorkoutDetailViewModel(
     }
 
     private suspend fun loadRecord(
-        snapshots: List<io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionSnapshot>,
+        snapshots: List<PermissionSnapshot>,
     ): WorkoutDetailUiState {
         val exercisePermission = snapshots.firstOrNull {
             it.permissionName == RecordTypeCode.EXERCISE_SESSION.permissionName
         }?.state
         when (exercisePermission) {
             HealthPermissionState.DENIED -> {
-                return WorkoutDetailUiState.PermissionBlocked(
-                    TodayDataLoader.PERMISSION_DENIED_MESSAGE,
-                )
+                return WorkoutDetailUiState.PermissionBlocked(TodayDataLoader.PERMISSION_DENIED_MESSAGE)
             }
-
             HealthPermissionState.UNAVAILABLE -> {
-                return WorkoutDetailUiState.PermissionBlocked(
-                    TodayDataLoader.PERMISSION_UNAVAILABLE_MESSAGE,
-                )
+                return WorkoutDetailUiState.PermissionBlocked(TodayDataLoader.PERMISSION_UNAVAILABLE_MESSAGE)
             }
-
             else -> Unit
         }
         val row = runCatching { healthCacheRepository.getRecordById(recordId) }.getOrNull()
@@ -123,12 +148,97 @@ class WorkoutDetailViewModel(
         } catch (_: Exception) {
             return WorkoutDetailUiState.NotFound
         }
-        return WorkoutDetailUiState.Loaded(buildModel(row, payload))
+
+        // Load optional correlated sensor series inside session window
+        val hrRows = runCatching {
+            healthCacheRepository.getRecordsInRange(RecordTypeCode.HEART_RATE, row.startTimeEpochMs, row.endTimeEpochMs)
+        }.getOrDefault(emptyList())
+        val hrSamples = hrRows.flatMap { r ->
+            runCatching { RecordPayloadCodec.decode(HeartRatePayload.serializer(), r.payloadJson).samples }
+                .getOrDefault(emptyList())
+        }.sortedBy { it.timeEpochMs }
+        val hrSeriesBpm = hrSamples.map { it.beatsPerMinute.toDouble() }
+        val hrZoneSummary = if (hrSamples.isNotEmpty()) {
+            val avg = hrSamples.map { it.beatsPerMinute }.average().roundToInt()
+            var light = 0
+            var mod = 0
+            var vig = 0
+            var max = 0
+            // %HRmax fallback estimate using 186 bpm default when no user HRmax passed
+            val hrMax = 186.0
+            hrSamples.forEach { s ->
+                val pct = s.beatsPerMinute / hrMax
+                when {
+                    pct < 0.50 -> light++
+                    pct < 0.70 -> mod++
+                    pct <= 0.85 -> vig++
+                    else -> max++
+                }
+            }
+            val totalMin = ((row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(60_000L) / 60_000.0)
+            val count = hrSamples.size.coerceAtLeast(1).toDouble()
+            WorkoutHrZoneSummaryUi(
+                lightMin = ((light / count) * totalMin).roundToInt(),
+                moderateMin = ((mod / count) * totalMin).roundToInt(),
+                vigorousMin = ((vig / count) * totalMin).roundToInt(),
+                nearMaxMin = ((max / count) * totalMin).roundToInt(),
+                methodLabel = "%HRmax fallback",
+                avgBpm = avg,
+            )
+        } else null
+
+        val powerRows = runCatching {
+            healthCacheRepository.getRecordsInRange(RecordTypeCode.POWER, row.startTimeEpochMs, row.endTimeEpochMs)
+        }.getOrDefault(emptyList())
+        val powerVals = powerRows.flatMap { r ->
+            runCatching { RecordPayloadCodec.decode(PowerPayload.serializer(), r.payloadJson).samples.map { it.watts } }
+                .getOrDefault(emptyList())
+        }
+        val avgPower = powerVals.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+
+        val cycleCadRows = runCatching {
+            healthCacheRepository.getRecordsInRange(RecordTypeCode.CYCLING_PEDALING_CADENCE, row.startTimeEpochMs, row.endTimeEpochMs)
+        }.getOrDefault(emptyList())
+        val cycleCad = cycleCadRows.flatMap { r ->
+            runCatching { RecordPayloadCodec.decode(CyclingPedalingCadencePayload.serializer(), r.payloadJson).samples.map { it.revolutionsPerMinute } }
+                .getOrDefault(emptyList())
+        }
+        val stepCadRows = if (cycleCad.isEmpty()) {
+            runCatching {
+                healthCacheRepository.getRecordsInRange(RecordTypeCode.STEPS_CADENCE, row.startTimeEpochMs, row.endTimeEpochMs)
+            }.getOrDefault(emptyList())
+        } else emptyList()
+        val stepCad = stepCadRows.flatMap { r ->
+            runCatching { RecordPayloadCodec.decode(StepsCadencePayload.serializer(), r.payloadJson).samples.map { it.rate } }
+                .getOrDefault(emptyList())
+        }
+        val cadenceSeries = if (cycleCad.isNotEmpty()) cycleCad else stepCad
+        val cadenceUnit = if (cycleCad.isNotEmpty()) "rpm" else "spm"
+        val avgCadence = cadenceSeries.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+
+        return WorkoutDetailUiState.Loaded(
+            buildModel(
+                row = row,
+                payload = payload,
+                hrZoneSummary = hrZoneSummary,
+                hrSeriesBpm = hrSeriesBpm,
+                avgPower = avgPower,
+                avgCadence = avgCadence,
+                cadenceUnit = cadenceUnit,
+                cadenceSeries = cadenceSeries,
+            ),
+        )
     }
 
     private fun buildModel(
         row: CachedRecordRow,
         payload: ExerciseSessionPayload,
+        hrZoneSummary: WorkoutHrZoneSummaryUi?,
+        hrSeriesBpm: List<Double>,
+        avgPower: Int?,
+        avgCadence: Int?,
+        cadenceUnit: String,
+        cadenceSeries: List<Double>,
     ): WorkoutDetailUiModel {
         val durationMs = (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L)
         val lapsMeters = payload.laps.mapNotNull { it.lengthMeters }.filter { it > 0.0 }.sum()
@@ -172,6 +282,12 @@ class WorkoutDetailViewModel(
         val startLabel = formatDateTime(row.startTimeEpochMs, zoneId)
         val endLabel = formatDateTime(row.endTimeEpochMs, zoneId)
         val duration = formatExerciseDuration(durationMs)
+        val routePoints = if (payload.routeStatus == ExerciseRouteStatus.DATA) {
+            payload.routePoints.map { WorkoutRoutePointUi(it.latitude, it.longitude) }
+        } else emptyList()
+        val srpeAu = payload.rateOfPerceivedExertion?.takeIf { it in 0f..10f }?.let { rpe ->
+            ((durationMs / 60_000.0) * rpe.toDouble()).roundToInt()
+        }
         val rawLines = buildList {
             add("Start: $startLabel")
             add("End: $endLabel")
@@ -196,6 +312,15 @@ class WorkoutDetailViewModel(
             laps = laps,
             provenance = provenance,
             rawLines = rawLines,
+            routePoints = routePoints,
+            routeConsentRequired = payload.routeStatus == ExerciseRouteStatus.CONSENT_REQUIRED,
+            srpeAu = srpeAu,
+            hrZoneSummary = hrZoneSummary,
+            hrSeriesBpm = hrSeriesBpm,
+            avgPowerWatts = avgPower,
+            avgCadence = avgCadence,
+            cadenceUnit = cadenceUnit,
+            cadenceSeries = cadenceSeries,
         )
     }
 

@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -48,7 +50,8 @@ class TodayViewModel(
         defaultZoneId = zoneId,
     )
 
-    private val allCatalogKeys = TodayMetricCatalog.definitions.map { it.key }
+    private val allCatalogKeys = TodayMetricCatalog.allDefinitions.map { it.key }
+    private val selectedDate = MutableStateFlow<LocalDate?>(null)
     private val focusLayout = MutableStateFlow(FocusGridCatalog.defaultLayout())
     private val routineTargets = MutableStateFlow<List<TodayTrackRoutineTarget>>(emptyList())
     private val isEditing = MutableStateFlow(false)
@@ -103,13 +106,16 @@ class TodayViewModel(
             .map { pageBoxes -> pageBoxes.mapNotNull { metricsByKey[it.metricKey] } }
         TodayUiState(
             dateLabel = base.snapshot?.dateLabel.orEmpty(),
+            selectedDateIso = base.snapshot?.localDateIso.orEmpty(),
+            isViewingToday = base.snapshot?.isViewingToday ?: true,
+            dateRibbon = base.snapshot?.dateRibbon.orEmpty(),
             pages = pages,
             focusLayout = base.layout,
             metricsByKey = metricsByKey,
             pinnedKeys = pinnedSmallKeys,
             allPinnedCount = base.layout.size,
             isEditing = editing,
-            pickerPool = TodayMetricCatalog.definitions,
+            pickerPool = TodayMetricCatalog.allDefinitions,
             trackRows = base.snapshot?.trackRows.orEmpty(),
             isLoading = base.isLoading && base.snapshot == null,
             errorMessage = base.errorMessage,
@@ -189,11 +195,22 @@ class TodayViewModel(
                 routineTargets,
                 refreshTick,
                 permissionStateRepository.observeSnapshots(),
-            ) { routines, _, _ -> routines }
-                .collectLatest { routines ->
-                    loadSnapshot(routines)
+                selectedDate,
+            ) { routines, _, _, date -> routines to date }
+                .collectLatest { (routines, date) ->
+                    loadSnapshot(routines, date)
                 }
         }
+    }
+
+    fun selectDate(dateIso: String) {
+        val parsed = runCatching { LocalDate.parse(dateIso) }.getOrNull() ?: return
+        val today = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
+        selectedDate.value = if (parsed == today) null else parsed
+    }
+
+    fun backToToday() {
+        selectedDate.value = null
     }
 
     fun toggleEditMode() {
@@ -271,7 +288,10 @@ class TodayViewModel(
         }
     }
 
-    private suspend fun loadSnapshot(routines: List<TodayTrackRoutineTarget>) {
+    private suspend fun loadSnapshot(
+        routines: List<TodayTrackRoutineTarget>,
+        date: LocalDate?,
+    ) {
         loading.value = true
         try {
             val snapshot = withContext(dispatchers.default) {
@@ -280,6 +300,7 @@ class TodayViewModel(
                     routineTargets = routines.map { it.toRoutineTarget() },
                     nowEpochMs = clockEpochMs(),
                     zoneId = zoneId,
+                    selectedDate = date,
                 )
             }
             loadedSnapshot.value = snapshot

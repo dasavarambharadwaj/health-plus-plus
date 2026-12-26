@@ -45,6 +45,15 @@ data class TodayProvenance(
         ).joinToString(" · ")
 }
 
+data class TodayDateRibbonItem(
+    val localDateIso: String,
+    val dayInitial: String,
+    val dayOfMonth: Int,
+    val isSelected: Boolean,
+    val isToday: Boolean,
+    val hasCachedData: Boolean = false,
+)
+
 data class TodayMetricValue(
     val definition: TodayMetricDefinition,
     val primaryText: String? = null,
@@ -59,6 +68,8 @@ data class TodayMetricValue(
     val detailLines: List<String> = emptyList(),
     val targetValue: Double? = null,
     val targetSource: TodayTargetSource? = null,
+    val isLatestFallback: Boolean = false,
+    val fallbackDateLabel: String? = null,
 ) {
     val key: String get() = definition.key
     val label: String get() = definition.label
@@ -110,10 +121,15 @@ data class TodaySnapshot(
     val metrics: List<TodayMetricValue>,
     val trackRows: List<TodayTrackRow>,
     val generatedAtEpochMs: Long,
+    val isViewingToday: Boolean = true,
+    val dateRibbon: List<TodayDateRibbonItem> = emptyList(),
 )
 
 data class TodayUiState(
     val dateLabel: String = "",
+    val selectedDateIso: String = "",
+    val isViewingToday: Boolean = true,
+    val dateRibbon: List<TodayDateRibbonItem> = emptyList(),
     val pages: List<List<TodayMetricValue>> = emptyList(),
     val focusLayout: List<FocusBoxPlacement> = FocusGridCatalog.defaultLayout(),
     val metricsByKey: Map<String, TodayMetricValue> = emptyMap(),

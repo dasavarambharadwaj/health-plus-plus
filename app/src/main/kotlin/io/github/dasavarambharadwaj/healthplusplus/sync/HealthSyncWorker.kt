@@ -6,6 +6,7 @@ import androidx.work.WorkerParameters
 import io.github.dasavarambharadwaj.healthplusplus.HealthPlusPlusApp
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncReason
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.SyncRunResult
+import io.github.dasavarambharadwaj.healthplusplus.widgets.updateAllHealthWidgets
 
 /**
  * Plain `CoroutineWorker` executing read-only Health Connect delta sync (`AD-7`, `E01-REQ-10`).
@@ -32,7 +33,10 @@ class HealthSyncWorker(
                 isForeground = container.isAppInForeground(),
             )
         ) {
-            is SyncRunResult.Completed,
+            is SyncRunResult.Completed -> {
+                updateAllHealthWidgets(applicationContext)
+                Result.success()
+            }
             is SyncRunResult.SkippedBackgroundRestricted,
             is SyncRunResult.SkippedUnavailable,
             -> Result.success()

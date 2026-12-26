@@ -158,6 +158,8 @@ fun TodayScreen(
     onReplaceFocusLayout: (List<FocusBoxPlacement>) -> Unit = {},
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
+    onSelectDate: (String) -> Unit = {},
+    onBackToToday: () -> Unit = {},
     onOpenExplore: () -> Unit = {},
     onOpenSources: () -> Unit = {},
     trackFocusToken: Int = 0,
@@ -239,6 +241,20 @@ fun TodayScreen(
                         focusColors = focusColors,
                         onToggleEdit = onToggleEdit,
                     )
+                    if (state.dateRibbon.isNotEmpty()) {
+                        DateRibbonStrip(
+                            items = state.dateRibbon,
+                            focusColors = focusColors,
+                            onSelectDate = onSelectDate,
+                        )
+                    }
+                    if (!state.isViewingToday) {
+                        HistoricalDayBanner(
+                            dateLabel = state.dateLabel,
+                            focusColors = focusColors,
+                            onBackToToday = onBackToToday,
+                        )
+                    }
                     FixedFocusPager(
                         layout = layout,
                         totalPages = totalPages,
@@ -351,6 +367,97 @@ fun TodayScreen(
             shape = RoundedCornerShape(topStart = HealthRadii.Large, topEnd = HealthRadii.Large),
         ) {
             MetricDetailSheet(metric = selectedMetric)
+        }
+    }
+}
+
+@Composable
+private fun DateRibbonStrip(
+    items: List<TodayDateRibbonItem>,
+    focusColors: HealthFocusColors,
+    onSelectDate: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("today_date_ribbon"),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        items.forEach { item ->
+            val bg = if (item.isSelected) focusColors.editPillBg else focusColors.surface
+            val fg = if (item.isSelected) focusColors.editPillInk else LocalHealthColors.current.inkSecondary
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("today_date_pill_${item.localDateIso}")
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(bg)
+                    .clickable(role = Role.Button) { onSelectDate(item.localDateIso) }
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "${item.dayInitial} ${item.dayOfMonth}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = if (item.isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        ),
+                        color = fg,
+                        maxLines = 1,
+                    )
+                    if (item.hasCachedData && !item.isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(3.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoricalDayBanner(
+    dateLabel: String,
+    focusColors: HealthFocusColors,
+    onBackToToday: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("today_historical_banner")
+            .clip(RoundedCornerShape(14.dp))
+            .background(focusColors.surface)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Viewing $dateLabel",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(percent = 50))
+                .background(focusColors.editPillBg)
+                .clickable(role = Role.Button, onClick = onBackToToday)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .testTag("today_back_to_today"),
+        ) {
+            Text(
+                text = "Back to Today",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = focusColors.editPillInk,
+            )
         }
     }
 }
@@ -709,6 +816,7 @@ private fun SmallFocusTile(
                 )
                 val subtitle = when {
                     !metric.isAvailable -> "No data"
+                    metric.isLatestFallback && !metric.fallbackDateLabel.isNullOrBlank() -> metric.fallbackDateLabel
                     metric.kind == TodayMetricKind.PAIR -> metric.secondaryText?.takeIf { it.isNotBlank() }
                     else -> null
                 }
@@ -1738,7 +1846,11 @@ private fun MetricDetailSheet(metric: TodayMetricValue) {
                 }
             }
             Text(
-                text = "Raw Health Connect value",
+                text = if (metric.isLatestFallback && !metric.fallbackDateLabel.isNullOrBlank()) {
+                    "Latest available Health Connect value · ${metric.fallbackDateLabel}"
+                } else {
+                    "Raw Health Connect value"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.inkSecondary,
             )

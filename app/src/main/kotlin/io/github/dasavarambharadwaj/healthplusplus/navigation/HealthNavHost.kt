@@ -1,5 +1,7 @@
 package io.github.dasavarambharadwaj.healthplusplus.navigation
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,15 +49,37 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
+import io.github.dasavarambharadwaj.healthplusplus.features.body.BodyClinicalScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreRecordFormatter
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreViewModel
+import io.github.dasavarambharadwaj.healthplusplus.features.explore.SleepRecoveryCardioScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.InsightEvaluationCoordinator
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.observeLocalUserProfile
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.saveLocalUserProfile
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayViewModel
 import io.github.dasavarambharadwaj.healthplusplus.features.today.WorkoutDetailScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.today.WorkoutDetailUiModel
 import io.github.dasavarambharadwaj.healthplusplus.features.today.WorkoutDetailUiState
 import io.github.dasavarambharadwaj.healthplusplus.features.today.WorkoutDetailViewModel
-import io.github.dasavarambharadwaj.healthplusplus.features.you.YouPlaceholderScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.today.formatDateTime
+import io.github.dasavarambharadwaj.healthplusplus.features.today.formatExerciseDuration
+import io.github.dasavarambharadwaj.healthplusplus.features.workouts.PlannedWorkoutItemUi
+import io.github.dasavarambharadwaj.healthplusplus.features.workouts.WorkoutListItemUi
+import io.github.dasavarambharadwaj.healthplusplus.features.workouts.WorkoutsOverviewScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.you.YouScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.you.YouViewModel
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseRouteStatus
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ExerciseSessionPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.PlannedExerciseSessionPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RecordPayloadCodec
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DefaultDispatcherProvider
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.AppStateRepository
@@ -113,7 +140,62 @@ fun HealthNavHost(
         ),
     )
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
+    val userProfile by remember(appStateRepository) {
+        appStateRepository.observeLocalUserProfile()
+    }.collectAsStateWithLifecycle(initialValue = LocalUserProfile())
+    val insightCoordinator = remember(healthCacheRepository, permissionStateRepository, zoneId, clockEpochMs) {
+        InsightEvaluationCoordinator(
+            healthCacheRepository = healthCacheRepository,
+            permissionStateRepository = permissionStateRepository,
+            zoneId = zoneId,
+            clockEpochMs = clockEpochMs,
+        )
+    }
+    var insightSnapshot by remember { mutableStateOf<Epic2InsightSnapshot?>(null) }
+    var recentWorkouts by remember { mutableStateOf<List<WorkoutListItemUi>>(emptyList()) }
+    var plannedWorkouts by remember { mutableStateOf<List<PlannedWorkoutItemUi>>(emptyList()) }
     var trackFocusToken by remember { mutableIntStateOf(0) }
+    val hostScope = rememberCoroutineScope()
+
+    LaunchedEffect(userProfile, isSyncing) {
+        insightSnapshot = withContext(dispatchers.default) {
+            runCatching { insightCoordinator.evaluate(userProfile) }.getOrNull()
+        }
+        val loadedWorkouts = withContext(dispatchers.io) {
+            runCatching {
+                healthCacheRepository.getRecentRecords(RecordTypeCode.EXERCISE_SESSION, 25).mapNotNull { row ->
+                    val p = runCatching { RecordPayloadCodec.decode(ExerciseSessionPayload.serializer(), row.payloadJson) }.getOrNull()
+                        ?: return@mapNotNull null
+                    val durMs = (row.endTimeEpochMs - row.startTimeEpochMs).coerceAtLeast(0L)
+                    val srpe = p.rateOfPerceivedExertion?.takeIf { it in 0f..10f }?.let { "sRPE ${((durMs / 60_000.0) * it).roundToInt()} AU" }
+                    WorkoutListItemUi(
+                        recordId = row.recordId,
+                        title = p.title?.takeIf(String::isNotBlank) ?: "Workout",
+                        subtitle = formatDateTime(row.startTimeEpochMs, zoneId),
+                        durationLabel = formatExerciseDuration(durMs),
+                        hasRoute = p.routeStatus == ExerciseRouteStatus.DATA && p.routePoints.size >= 2,
+                        srpeLabel = srpe,
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+        val loadedPlanned = withContext(dispatchers.io) {
+            runCatching {
+                healthCacheRepository.getRecentRecords(RecordTypeCode.PLANNED_EXERCISE_SESSION, 10).mapNotNull { row ->
+                    val p = runCatching { RecordPayloadCodec.decode(PlannedExerciseSessionPayload.serializer(), row.payloadJson) }.getOrNull()
+                        ?: return@mapNotNull null
+                    PlannedWorkoutItemUi(
+                        recordId = row.recordId,
+                        title = p.title?.takeIf(String::isNotBlank) ?: "Planned workout",
+                        scheduleLabel = formatDateTime(row.startTimeEpochMs, zoneId),
+                        blockCount = p.blocks.size,
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+        recentWorkouts = loadedWorkouts
+        plannedWorkouts = loadedPlanned
+    }
 
     LaunchedEffect(internalDeepLink) {
         val deepLink = internalDeepLink ?: return@LaunchedEffect
@@ -190,6 +272,8 @@ fun HealthNavHost(
                         onRequestSync()
                         todayViewModel.refresh()
                     },
+                    onSelectDate = todayViewModel::selectDate,
+                    onBackToToday = todayViewModel::backToToday,
                     onOpenExplore = {
                         navController.navigate(HealthRoutes.EXPLORE) {
                             popUpTo(navController.graph.findStartDestination().id) {
@@ -234,10 +318,109 @@ fun HealthNavHost(
                     onDismissDetail = exploreViewModel::dismissDetail,
                     onRequestPermissions = onRequestPermissions,
                     onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                    insightSnapshot = insightSnapshot,
+                    onOpenSleepRecovery = { navController.navigate(HealthRoutes.EXPLORE_SLEEP_RECOVERY) },
+                    onOpenWorkouts = { navController.navigate(HealthRoutes.EXPLORE_WORKOUTS) },
+                    onOpenBodyClinical = { navController.navigate(HealthRoutes.EXPLORE_BODY_CLINICAL) },
+                )
+            }
+            composable(HealthRoutes.EXPLORE_SLEEP_RECOVERY) {
+                SleepRecoveryCardioScreen(
+                    snapshot = insightSnapshot,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(HealthRoutes.EXPLORE_WORKOUTS) {
+                WorkoutsOverviewScreen(
+                    snapshot = insightSnapshot,
+                    recentWorkouts = recentWorkouts,
+                    plannedWorkouts = plannedWorkouts,
+                    onBack = { navController.popBackStack() },
+                    onOpenWorkout = { recordId -> navController.navigate(HealthRoutes.workout(recordId)) },
+                )
+            }
+            composable(HealthRoutes.EXPLORE_BODY_CLINICAL) {
+                BodyClinicalScreen(
+                    snapshot = insightSnapshot,
+                    profile = userProfile,
+                    onToggleCycle = { enabled ->
+                        hostScope.launch {
+                            appStateRepository.saveLocalUserProfile(userProfile.copy(cycleVaultEnabled = enabled), clockEpochMs())
+                        }
+                    },
+                    onToggleNutrition = { enabled ->
+                        hostScope.launch {
+                            appStateRepository.saveLocalUserProfile(userProfile.copy(nutritionVaultEnabled = enabled), clockEpochMs())
+                        }
+                    },
+                    onToggleFhir = { enabled ->
+                        hostScope.launch {
+                            appStateRepository.saveLocalUserProfile(userProfile.copy(fhirVaultEnabled = enabled), clockEpochMs())
+                        }
+                    },
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(HealthRoutes.YOU) {
-                YouPlaceholderScreen(
+                val context = LocalContext.current
+                val youViewModel: YouViewModel = viewModel(
+                    key = "you_view_model",
+                    factory = YouViewModel.factory(
+                        healthCacheRepository = healthCacheRepository,
+                        permissionStateRepository = permissionStateRepository,
+                        appStateRepository = appStateRepository,
+                        dispatchers = dispatchers,
+                        clockEpochMs = clockEpochMs,
+                        zoneId = zoneId,
+                    ),
+                )
+                val youState by youViewModel.uiState.collectAsStateWithLifecycle()
+                val jsonExportLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("application/json"),
+                ) { uri ->
+                    if (uri != null) {
+                        hostScope.launch {
+                            val result = runCatching {
+                                val text = youViewModel.buildExportJson()
+                                withContext(dispatchers.io) {
+                                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                                }
+                            }
+                            youViewModel.setExportStatus(
+                                if (result.isSuccess) "Saved offline JSON export." else "Could not write JSON file.",
+                            )
+                        }
+                    }
+                }
+                val csvExportLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("text/csv"),
+                ) { uri ->
+                    if (uri != null) {
+                        hostScope.launch {
+                            val result = runCatching {
+                                val text = youViewModel.buildExportCsv()
+                                withContext(dispatchers.io) {
+                                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                                }
+                            }
+                            youViewModel.setExportStatus(
+                                if (result.isSuccess) "Saved offline CSV export." else "Could not write CSV file.",
+                            )
+                        }
+                    }
+                }
+                YouScreen(
+                    state = youState,
+                    onSelectSeed = youViewModel::setThemeSeed,
+                    onSetDynamicColor = youViewModel::setDynamicColor,
+                    onSetThemeMode = youViewModel::setThemeMode,
+                    onAdjustAge = youViewModel::adjustAge,
+                    onSetBiologicalSex = youViewModel::setBiologicalSex,
+                    onSetDiabetesContext = youViewModel::setDiabetesContext,
+                    onAdjustStepsTarget = youViewModel::adjustStepsTarget,
+                    onAdjustBedtimeHour = youViewModel::adjustBedtimeHour,
+                    onExportJson = { jsonExportLauncher.launch("health-plus-plus-export.json") },
+                    onExportCsv = { csvExportLauncher.launch("health-plus-plus-export.csv") },
                     onOpenDiagnostics = {
                         navController.navigate(HealthRoutes.SYNC_DIAGNOSTICS)
                     },

@@ -1,5 +1,6 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.today
 
+import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreRecordFormatter
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.DistancePayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.EnergyPayload
@@ -24,8 +25,10 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.Routine
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.AggregateMetricKey
 import kotlinx.serialization.KSerializer
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -49,13 +52,23 @@ class TodayDataLoader(
         routineTargets: List<RoutineTarget> = emptyList(),
         nowEpochMs: Long = clockEpochMs(),
         zoneId: ZoneId = defaultZoneId,
+        selectedDate: LocalDate? = null,
     ): TodaySnapshot {
+        val todayDate = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
+        val effectiveDate = selectedDate ?: todayDate
+        val effectiveEpochMs = if (effectiveDate == todayDate) {
+            nowEpochMs
+        } else {
+            effectiveDate.atTime(23, 59).atZone(zoneId).toInstant().toEpochMilli()
+        }
         val ctx = DayContext(
-            nowEpochMs = nowEpochMs,
+            nowEpochMs = effectiveEpochMs,
             zoneId = zoneId,
             routineTargets = routineTargets.filter { it.enabled },
+            isViewingToday = effectiveDate == todayDate,
         )
         ctx.ensurePermissions()
+        ctx.ensureLatestPerType()
         val normalizedKeys = TodayMetricCatalog.normalizedPinnedKeys(pinnedKeys)
         val metrics = normalizedKeys.mapNotNull { key ->
             runCatching { ctx.metricValue(key) }.getOrElse { ctx.failedMetric(key) }
@@ -63,12 +76,27 @@ class TodayDataLoader(
         val trackRows = runCatching {
             ctx.buildTrackRows()
         }.getOrElse { emptyList() }
+        val ribbon = (6 downTo 0).map { offset ->
+            val d = todayDate.minusDays(offset.toLong())
+            TodayDateRibbonItem(
+                localDateIso = d.toString(),
+                dayInitial = d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.US),
+                dayOfMonth = d.dayOfMonth,
+                isSelected = d == effectiveDate,
+                isToday = d == todayDate,
+                hasCachedData = ctx.latestByTypeCode.values.any { row ->
+                    Instant.ofEpochMilli(row.startTimeEpochMs).atZone(zoneId).toLocalDate() == d
+                },
+            )
+        }
         return TodaySnapshot(
-            dateLabel = formatDateLabel(nowEpochMs, zoneId),
+            dateLabel = formatDateLabel(effectiveEpochMs, zoneId),
             localDateIso = ctx.localDateIso,
             metrics = metrics,
             trackRows = trackRows,
             generatedAtEpochMs = nowEpochMs,
+            isViewingToday = effectiveDate == todayDate,
+            dateRibbon = ribbon,
         )
     }
 
@@ -110,6 +138,7 @@ class TodayDataLoader(
         val nowEpochMs: Long,
         val zoneId: ZoneId,
         val routineTargets: List<RoutineTarget>,
+        val isViewingToday: Boolean,
     ) {
         val localDate = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
         val localDateIso: String = localDate.toString()
@@ -119,10 +148,21 @@ class TodayDataLoader(
 
         private var permissionsLoaded = false
         private var permissions: Map<String, HealthPermissionState> = emptyMap()
+        private var latestLoaded = false
+        var latestByTypeCode: Map<Int, CachedRecordRow> = emptyMap()
         private val rangeRecords = mutableMapOf<RecordTypeCode, List<CachedRecordRow>>()
         private val overlapRecords = mutableMapOf<RecordTypeCode, List<CachedRecordRow>>()
+        private val failedTypes = mutableSetOf<RecordTypeCode>()
         private val aggregateCache = mutableMapOf<String, AggregateObservation?>()
         private val metricCache = mutableMapOf<String, TodayMetricValue>()
+
+        suspend fun ensureLatestPerType() {
+            if (latestLoaded) return
+            latestLoaded = true
+            latestByTypeCode = runCatching {
+                healthCacheRepository.getLatestRecordPerType().associateBy { it.typeCode }
+            }.getOrDefault(emptyMap())
+        }
 
         suspend fun ensurePermissions() {
             if (permissionsLoaded) return
@@ -136,7 +176,7 @@ class TodayDataLoader(
             rangeRecords[type]?.let { return it }
             val loaded = runCatching {
                 healthCacheRepository.getRecordsInRange(type, dayStart, queryEnd)
-            }.getOrDefault(emptyList())
+            }.onFailure { failedTypes += type }.getOrDefault(emptyList())
             rangeRecords[type] = loaded
             return loaded
         }
@@ -145,7 +185,7 @@ class TodayDataLoader(
             overlapRecords[type]?.let { return it }
             val loaded = runCatching {
                 healthCacheRepository.getOverlappingRecords(type, dayStart, queryEnd)
-            }.getOrDefault(emptyList())
+            }.onFailure { failedTypes += type }.getOrDefault(emptyList())
             overlapRecords[type] = loaded
             return loaded
         }
@@ -206,7 +246,7 @@ class TodayDataLoader(
 
                 else -> Unit
             }
-            return when (definition.key) {
+            val direct = when (definition.key) {
                 TodayMetricCatalog.KEY_STEPS -> buildSteps(definition)
                 TodayMetricCatalog.KEY_SLEEP -> buildSleep(definition)
                 TodayMetricCatalog.KEY_ACTIVE_BURN -> buildActiveBurn(definition)
@@ -219,13 +259,59 @@ class TodayDataLoader(
                 TodayMetricCatalog.KEY_SKIN_TEMP -> buildSkinTemperature(definition)
                 TodayMetricCatalog.KEY_TOTAL_BURN -> buildTotalBurn(definition)
                 TodayMetricCatalog.KEY_FLOORS -> buildFloors(definition)
-                else -> null
-            } ?: missingMetric(
+                else -> buildGenericRecordMetric(definition, recordsInRange(definition.recordType).maxByOrNull { it.startTimeEpochMs }, isFallback = false)
+            }
+            if (direct != null) return direct
+
+            // Story 3.3 (E03-REQ-13): When no record exists on the selected date (and the cache read
+            // did not fail), surface the latest available cached reading labeled with its date.
+            val latestCached = if (definition.recordType !in failedTypes) {
+                latestByTypeCode[definition.recordType.code]
+            } else {
+                null
+            }
+            if (latestCached != null) {
+                val fallback = buildGenericRecordMetric(definition, latestCached, isFallback = true)
+                if (fallback != null) return fallback
+            }
+
+            return missingMetric(
                 definition = definition,
                 state = TodayMetricDataState.MISSING_DATA,
                 message = missingDataMessage(definition),
             )
         }
+
+        private fun buildGenericRecordMetric(
+            definition: TodayMetricDefinition,
+            row: CachedRecordRow?,
+            isFallback: Boolean,
+        ): TodayMetricValue? {
+            row ?: return null
+            val formatted = ExploreRecordFormatter.formatRecord(row, definition.recordType, zoneId)
+            val dateBadge = formatShortDate(row.startTimeEpochMs, zoneId)
+            val provenance = recordProvenance(listOf(row))
+            val baseDetails = buildList {
+                add(if (isFallback) "Latest available (from $dateBadge): ${formatted.primary}" else "Raw value: ${formatted.primary}")
+                add("Recorded: ${formatDateTime(row.startTimeEpochMs, zoneId)}")
+                addAll(formatted.detailLines)
+            }
+            return TodayMetricValue(
+                definition = definition,
+                primaryText = formatted.primary,
+                secondaryText = if (isFallback) "From $dateBadge" else null,
+                rawValueText = formatted.primary,
+                dataState = TodayMetricDataState.AVAILABLE,
+                provenance = provenance,
+                detailLines = detailLinesWithProvenance(baseDetails, provenance),
+                isLatestFallback = isFallback,
+                fallbackDateLabel = if (isFallback) "From $dateBadge" else null,
+            )
+        }
+
+        private fun formatShortDate(epochMs: Long, zoneId: ZoneId): String =
+            Instant.ofEpochMilli(epochMs).atZone(zoneId).toLocalDate()
+                .format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
 
         private fun missingDataMessage(definition: TodayMetricDefinition): String =
             if (permissions[definition.requiredPermission] == HealthPermissionState.GRANTED) {

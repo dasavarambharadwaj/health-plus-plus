@@ -254,7 +254,9 @@ class ExploreScreenComposeTest {
             syncChangeNotifier = notifier,
         )
 
-        waitForTag("explore_metric_heart_rate")
+        waitForTag("explore_screen")
+        composeRule.onNodeWithTag("explore_list")
+            .performScrollToNode(hasTestTag("explore_metric_heart_rate"))
         composeRule.onNodeWithTag("explore_metric_heart_rate")
             .assertTextContains("No synced records yet", substring = true)
 

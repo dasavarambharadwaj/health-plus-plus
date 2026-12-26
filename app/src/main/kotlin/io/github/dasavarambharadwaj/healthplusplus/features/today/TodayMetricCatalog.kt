@@ -1,5 +1,6 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.today
 
+import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreCatalog
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
 
 enum class TodayMetricKind {
@@ -150,12 +151,35 @@ object TodayMetricCatalog {
 
     val defaultPinnedKeys: List<String> = definitions.filter { it.isDefaultPinned }.map { it.key }
 
-    private val byKey: Map<String, TodayMetricDefinition> = definitions.associateBy { it.key }
+    private val coreRecordTypes: Set<RecordTypeCode> = definitions.map { it.recordType }.toSet()
 
-    fun definition(key: String): TodayMetricDefinition? = byKey[key]
+    /**
+     * All 42 Health Connect record types selectable on `Today` (`E03-REQ-12`), reusing
+     * `ExploreCatalog.displayTitle()` so zero Kotlin `*Record` class names appear in UI.
+     */
+    val allDefinitions: List<TodayMetricDefinition> = definitions +
+        ExploreCatalog.allRecordTypes
+            .filterNot { it in coreRecordTypes }
+            .map { typeCode ->
+                pureNumber(
+                    key = keyForRecordType(typeCode),
+                    label = ExploreCatalog.displayTitle(typeCode),
+                    recordType = typeCode,
+                    unit = "",
+                    description = "Latest cached ${ExploreCatalog.displayTitle(typeCode).lowercase()} reading from Health Connect.",
+                )
+            }
+
+    private val byKey: Map<String, TodayMetricDefinition> = definitions.associateBy { it.key }
+    private val allByKey: Map<String, TodayMetricDefinition> = allDefinitions.associateBy { it.key }
+
+    fun keyForRecordType(typeCode: RecordTypeCode): String =
+        definitions.firstOrNull { it.recordType == typeCode }?.key ?: "hc_${typeCode.name.lowercase()}"
+
+    fun definition(key: String): TodayMetricDefinition? = allByKey[key]
 
     fun normalizedPinnedKeys(keys: List<String>): List<String> {
-        val filtered = keys.filter { key -> byKey.containsKey(key) }.distinct()
+        val filtered = keys.filter { key -> allByKey.containsKey(key) }.distinct()
         if (filtered.isEmpty()) return defaultPinnedKeys
         if (filtered.size >= MIN_PINNED_COUNT) return filtered
         val padded = filtered.toMutableList()

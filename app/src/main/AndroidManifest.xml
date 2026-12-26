@@ -65,6 +65,43 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Glance Home-Screen Widgets (E04, E05, E06) -->
+        <receiver
+            android:name=".widgets.ActivityGoalWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_activity_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/activity_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.SleepRecoveryWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_sleep_recovery_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sleep_recovery_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.WorkoutsTrackWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_workouts_track_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/workouts_track_widget_info" />
+        </receiver>
+
     </application>
 
 </manifest>

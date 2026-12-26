@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.dasavarambharadwaj.healthplusplus"
         minSdk = 28
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     dependenciesInfo {
@@ -117,6 +117,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.glance.appwidget)
     implementation(libs.reorderable)
 
     debugImplementation(libs.androidx.compose.ui.tooling)

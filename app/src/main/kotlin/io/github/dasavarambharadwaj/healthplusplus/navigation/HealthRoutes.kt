@@ -7,6 +7,9 @@ package io.github.dasavarambharadwaj.healthplusplus.navigation
 object HealthRoutes {
     const val TODAY = "today"
     const val EXPLORE = "explore"
+    const val EXPLORE_SLEEP_RECOVERY = "explore/sleep_recovery"
+    const val EXPLORE_WORKOUTS = "explore/workouts"
+    const val EXPLORE_BODY_CLINICAL = "explore/body_clinical"
     const val YOU = "you"
     const val SYNC_DIAGNOSTICS = "sync_diagnostics"
 

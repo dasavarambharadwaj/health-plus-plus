@@ -39,12 +39,13 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.Statu
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
+import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
 
 /**
- * Calm, open-canvas Stage 1 `Explore` screen covering all 42 Health Connect record types grouped
- * across the 7 non-special permission categories (`E03-REQ-08`, `E03-REQ-08b`, `E03-REQ-09`,
- * `DESIGN.md`, `INV-3`, `INV-4`).
+ * Calm, open-canvas Stage 1 & Stage 2 `Explore` screen combining the vibrant V1 lens stack
+ * (`E07`–`E09`) with all 42 Health Connect record types grouped across the 7 non-special
+ * permission categories (`E03-REQ-08`, `E03-REQ-08b`, `E03-REQ-09`, `DESIGN.md`, `INV-3`, `INV-4`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +56,10 @@ fun ExploreScreen(
     onRequestPermissions: (Set<String>) -> Unit,
     onOpenHealthConnectSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    insightSnapshot: Epic2InsightSnapshot? = null,
+    onOpenSleepRecovery: () -> Unit = {},
+    onOpenWorkouts: () -> Unit = {},
+    onOpenBodyClinical: () -> Unit = {},
 ) {
     val colors = LocalHealthColors.current
     val sheetState = rememberBottomSheetState(
@@ -82,6 +87,17 @@ fun ExploreScreen(
         ) {
             item(key = "explore_header") {
                 ExploreHeader(state = state)
+            }
+
+            if (insightSnapshot != null && state.hasPermissionSnapshot && state.grantedMetricCount > 0) {
+                item(key = "explore_lens_stack_item") {
+                    ExploreLensStackHeader(
+                        snapshot = insightSnapshot,
+                        onOpenSleepRecovery = onOpenSleepRecovery,
+                        onOpenWorkouts = onOpenWorkouts,
+                        onOpenBodyClinical = onOpenBodyClinical,
+                    )
+                }
             }
 
             state.errorMessage?.let { message ->

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -383,18 +384,21 @@ class TodayShellComposeTest {
         composeRule.onNodeWithTag("bottom_tab_today").assertTextEquals("Today")
 
         composeRule.onNodeWithTag("bottom_tab_you").performClick()
-        waitForTag("you_placeholder")
-        assertAnyText("Stage 1 placeholder")
+        waitForTag("you_screen")
+        assertAnyText("100% On-Device · Read-Only")
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("you_reopen_onboarding"))
         composeRule.onNodeWithTag("you_reopen_onboarding").performClick()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("you_open_rationale"))
         composeRule.onNodeWithTag("you_open_rationale").performClick()
         assertEquals(1, onboardingClicks)
         assertEquals(1, rationaleClicks)
 
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("you_open_diagnostics"))
         composeRule.onNodeWithTag("you_open_diagnostics").performClick()
         waitForTag("diagnostics_stub")
         composeRule.onNodeWithText("Diagnostics Stub").assertExists()
         composeRule.onNodeWithTag("diagnostics_stub_back").performClick()
-        waitForTag("you_placeholder")
+        waitForTag("you_screen")
 
         composeRule.onNodeWithTag("bottom_tab_today").performClick()
         waitForTag("today_edit_panel")
