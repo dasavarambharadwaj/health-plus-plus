@@ -150,8 +150,8 @@ fun SleepDetailScreen(
                 }
             }
 
-            val sleepScore = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot).sleepScore }
             item(key = "sl_score_card") {
+                val sleepScore = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot).sleepScore }
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = ct.card,
