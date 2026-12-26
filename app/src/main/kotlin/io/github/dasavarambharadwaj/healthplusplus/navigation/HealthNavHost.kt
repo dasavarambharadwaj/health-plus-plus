@@ -102,7 +102,10 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthC
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RuSatedCheckInRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncChangeNotifier
+import io.github.dasavarambharadwaj.healthplusplus.insights.rules.BiologicalSex
 import kotlinx.coroutines.flow.first
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 enum class HealthTab(
@@ -185,17 +188,46 @@ fun HealthNavHost(
     val permSnapshots by remember(permissionStateRepository) {
         permissionStateRepository.observeSnapshots()
     }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val permSignature = remember(permSnapshots) {
+        permSnapshots.map { it.permissionName to it.state }.sortedBy { it.first }
+    }
     var syncVersion by remember { mutableIntStateOf(0) }
     LaunchedEffect(syncChangeNotifier) {
         syncChangeNotifier?.changes?.collect { syncVersion += 1 }
     }
+    LaunchedEffect(timeSeriesLoader, syncVersion, permSignature) {
+        timeSeriesLoader.invalidateCache()
+    }
+    val insightCacheHolder = remember(insightCoordinator) {
+        InsightCacheHolder()
+    }
 
-    LaunchedEffect(userProfile, isSyncing, permSnapshots, syncVersion) {
+    LaunchedEffect(userProfile, isSyncing, permSignature, syncVersion) {
         if (isSyncing) return@LaunchedEffect
-        insightSnapshot = withContext(dispatchers.default) {
-            runCatching { insightCoordinator.evaluate(userProfile) }.getOrNull()
+        val coreProfile = CoreProfileKey(
+            ageYears = userProfile.ageYears,
+            biologicalSex = userProfile.biologicalSex,
+            measuredHrMaxBpm = userProfile.measuredHrMaxBpm,
+            diabetesContext = userProfile.diabetesContext,
+        )
+        val localDate = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
+        val cacheKey = InsightCacheKey(syncVersion, permSignature, coreProfile, localDate)
+        val cachedBase = insightCacheHolder.baseSnapshot
+        if (insightCacheHolder.key == cacheKey && cachedBase != null) {
+            insightSnapshot = insightCoordinator.recomputeRoughEstimatesOnly(cachedBase, userProfile)
+        } else {
+            val evaluated = withContext(dispatchers.io) {
+                runCatching { insightCoordinator.evaluate(userProfile) }.getOrNull()
+            }
+            if (evaluated != null) {
+                insightCacheHolder.key = cacheKey
+                insightCacheHolder.baseSnapshot = evaluated
+            }
+            insightSnapshot = evaluated
         }
-        val permMap = permSnapshots.associate { it.permissionName to it.state }
+        val workoutsKey = syncVersion to permSignature
+        if (insightCacheHolder.workoutsKey == workoutsKey) return@LaunchedEffect
+        val permMap = permSignature.toMap()
         val loadedWorkouts = if (permMap[RecordTypeCode.EXERCISE_SESSION.permissionName] == HealthPermissionState.GRANTED) {
             withContext(dispatchers.io) {
                 runCatching {
@@ -234,6 +266,7 @@ fun HealthNavHost(
         } else emptyList()
         recentWorkouts = loadedWorkouts
         plannedWorkouts = loadedPlanned
+        insightCacheHolder.workoutsKey = workoutsKey
     }
 
     LaunchedEffect(internalDeepLink) {
@@ -765,4 +798,24 @@ private fun DiagnosticsFallback(onBack: () -> Unit) {
             )
         }
     }
+}
+
+private data class CoreProfileKey(
+    val ageYears: Int?,
+    val biologicalSex: BiologicalSex?,
+    val measuredHrMaxBpm: Int?,
+    val diabetesContext: Boolean,
+)
+
+private data class InsightCacheKey(
+    val syncVersion: Int,
+    val permSignature: List<Pair<String, HealthPermissionState>>,
+    val coreProfile: CoreProfileKey,
+    val localDate: LocalDate,
+)
+
+private class InsightCacheHolder {
+    var key: InsightCacheKey? = null
+    var baseSnapshot: Epic2InsightSnapshot? = null
+    var workoutsKey: Pair<Int, List<Pair<String, HealthPermissionState>>>? = null
 }

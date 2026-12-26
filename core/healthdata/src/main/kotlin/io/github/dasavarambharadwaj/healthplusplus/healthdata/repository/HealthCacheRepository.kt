@@ -9,6 +9,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeC
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 data class CachedRecordRow(
     val recordId: String,
@@ -102,6 +103,23 @@ interface HealthCacheRepository {
     suspend fun getProvenanceSummaries(): List<ProvenanceSummary>
 
     suspend fun getAggregateBucket(metricType: String, localDate: String): CachedAggregateBucket?
+
+    suspend fun getAggregateBucketsInRange(
+        metricType: String,
+        startDate: String,
+        endDate: String,
+    ): List<CachedAggregateBucket> {
+        val start = runCatching { LocalDate.parse(startDate) }.getOrNull() ?: return emptyList()
+        val end = runCatching { LocalDate.parse(endDate) }.getOrNull() ?: return emptyList()
+        if (end.isBefore(start)) return emptyList()
+        val out = mutableListOf<CachedAggregateBucket>()
+        var current = start
+        while (!current.isAfter(end)) {
+            getAggregateBucket(metricType, current.toString())?.let(out::add)
+            current = current.plusDays(1)
+        }
+        return out
+    }
 
     suspend fun getHeartRateMinutes(startMinute: Long, endMinute: Long): List<CachedHeartRateMinute>
 }
@@ -214,6 +232,24 @@ class RoomHealthCacheRepository(
         localDate: String,
     ): CachedAggregateBucket? = withContext(dispatchers.io) {
         aggregateBucketDao.find(metricType, localDate)?.let { entity ->
+            CachedAggregateBucket(
+                bucketKey = entity.bucketKey,
+                metricType = entity.metricType,
+                localDate = entity.localDate,
+                valueJson = entity.valueJson,
+                computedEpochMs = entity.computedEpochMs,
+                expiresEpochMs = entity.expiresEpochMs,
+            )
+        }
+    }
+
+    override suspend fun getAggregateBucketsInRange(
+        metricType: String,
+        startDate: String,
+        endDate: String,
+    ): List<CachedAggregateBucket> = withContext(dispatchers.io) {
+        if (endDate < startDate) return@withContext emptyList()
+        aggregateBucketDao.findInDateRange(metricType, startDate, endDate).map { entity ->
             CachedAggregateBucket(
                 bucketKey = entity.bucketKey,
                 metricType = entity.metricType,

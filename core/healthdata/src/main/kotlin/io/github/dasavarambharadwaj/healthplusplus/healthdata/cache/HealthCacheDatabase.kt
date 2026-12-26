@@ -4,7 +4,11 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.room.withTransaction
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.execSQL
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.CacheTransactionRunner
 
 /**
@@ -20,7 +24,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.CacheTransact
         AggregateBucketEntity::class,
         HeartRateMinuteEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class HealthCacheDatabase : RoomDatabase() {
@@ -35,12 +39,31 @@ abstract class HealthCacheDatabase : RoomDatabase() {
     }
 }
 
+const val MIGRATION_1_2_SQL: String =
+    "CREATE INDEX IF NOT EXISTS `idx_record_entries_type_end_start` " +
+        "ON `record_entries` (`type_code`, `end_time_epoch_ms`, `start_time_epoch_ms`)"
+
+/**
+ * Explicit non-destructive `health_cache.db` v1 -> v2 migration adding the composite
+ * `(type_code, end_time_epoch_ms, start_time_epoch_ms)` index for `findOverlappingByType`
+ * using SQLite <=3.22-safe DDL.
+ */
+val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(MIGRATION_1_2_SQL)
+    }
+
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(MIGRATION_1_2_SQL)
+    }
+}
+
 fun buildHealthCacheDatabase(context: Context): HealthCacheDatabase =
     Room.databaseBuilder(
         context.applicationContext,
         HealthCacheDatabase::class.java,
         HealthCacheDatabase.DATABASE_NAME,
-    ).build()
+    ).addMigrations(MIGRATION_1_2).build()
 
 fun HealthCacheDatabase.asTransactionRunner(): CacheTransactionRunner =
     object : CacheTransactionRunner {

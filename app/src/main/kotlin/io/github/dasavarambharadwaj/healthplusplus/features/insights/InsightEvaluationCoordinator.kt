@@ -24,6 +24,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.Vo2MaxPayloa
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.WeightPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.client.HealthPermissionState
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedHeartRateMinute
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedRecordRow
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
@@ -107,6 +108,8 @@ data class Epic2InsightSnapshot(
     val latestSleepDurationMinutes: Double? = null,
     val latestSleepEfficiencyPct: Double? = null,
     val sleepRegularityMidpointSdMin: Double? = null,
+    val latestRhrBpm: Double? = null,
+    val hasSyncedVo2Max: Boolean = false,
 )
 
 /**
@@ -158,16 +161,22 @@ class InsightEvaluationCoordinator(
             }.getOrNull()
         } else null
 
-        val stepRows = rows(RecordTypeCode.STEPS, refDate.minusDays(35).atStartOfDay(zoneId).toInstant().toEpochMilli())
+        val start35Date = refDate.minusDays(35)
+        val stepRows = rows(RecordTypeCode.STEPS, start35Date.atStartOfDay(zoneId).toInstant().toEpochMilli())
         val stepRawGrouped = stepRows.groupBy { toLocalDate(it.startTimeEpochMs) }
+        val stepBucketsByDate = runCatching {
+            healthCacheRepository.getAggregateBucketsInRange(
+                AggregateMetricKey.STEPS_COUNT.storageKey,
+                start35Date.toString(),
+                refDate.toString(),
+            )
+        }.getOrDefault(emptyList()).associateBy { it.localDate }
         val stepsByDate = mutableMapOf<LocalDate, Long>()
         for (offset in 35 downTo 0) {
             val d = refDate.minusDays(offset.toLong())
-            val bucketVal = runCatching {
-                healthCacheRepository.getAggregateBucket(AggregateMetricKey.STEPS_COUNT.storageKey, d.toString())
-                    ?.let { decode(AggregateBucketPayload.serializer(), it.valueJson) }
-                    ?.let { (it.longValue ?: it.doubleValue?.toLong()) }
-            }.getOrNull()
+            val bucketVal = stepBucketsByDate[d.toString()]
+                ?.let { decode(AggregateBucketPayload.serializer(), it.valueJson) }
+                ?.let { (it.longValue ?: it.doubleValue?.toLong()) }
             val v = bucketVal ?: stepRawGrouped[d]
                 ?.groupBy { it.dataOriginPackage }
                 ?.values
@@ -187,15 +196,20 @@ class InsightEvaluationCoordinator(
         } else null
         val recentDailySteps = (6 downTo 0).map { offset -> stepsByDate[refDate.minusDays(offset.toLong())] ?: 0L }
 
-        val activeKcalRows = rows(RecordTypeCode.ACTIVE_CALORIES_BURNED, refDate.minusDays(35).atStartOfDay(zoneId).toInstant().toEpochMilli())
+        val activeKcalRows = rows(RecordTypeCode.ACTIVE_CALORIES_BURNED, start35Date.atStartOfDay(zoneId).toInstant().toEpochMilli())
         val kcalRawGrouped = activeKcalRows.groupBy { toLocalDate(it.startTimeEpochMs) }
+        val kcalBucketsByDate = runCatching {
+            healthCacheRepository.getAggregateBucketsInRange(
+                AggregateMetricKey.ACTIVE_CALORIES_KCAL.storageKey,
+                start35Date.toString(),
+                refDate.toString(),
+            )
+        }.getOrDefault(emptyList()).associateBy { it.localDate }
         val activeKcalDaily = (35 downTo 0).mapNotNull { offset ->
             val d = refDate.minusDays(offset.toLong())
-            val bucketVal = runCatching {
-                healthCacheRepository.getAggregateBucket(AggregateMetricKey.ACTIVE_CALORIES_KCAL.storageKey, d.toString())
-                    ?.let { decode(AggregateBucketPayload.serializer(), it.valueJson) }
-                    ?.let { it.doubleValue ?: it.longValue?.toDouble() }
-            }.getOrNull()
+            val bucketVal = kcalBucketsByDate[d.toString()]
+                ?.let { decode(AggregateBucketPayload.serializer(), it.valueJson) }
+                ?.let { it.doubleValue ?: it.longValue?.toDouble() }
             val v = bucketVal ?: kcalRawGrouped[d]
                 ?.groupBy { it.dataOriginPackage }
                 ?.values
@@ -314,16 +328,6 @@ class InsightEvaluationCoordinator(
             )
         }.getOrNull()
 
-        // Overnight waterfall points (best-effort)
-        val latestSleepHrPoints = latestSleep?.let { s ->
-            val startMin = s.startTime.epochSecond / 60L
-            val endMin = s.endTime.epochSecond / 60L
-            runCatching {
-                TimeSeriesLoader.collapseHeartRateMinutes(
-                    healthCacheRepository.getHeartRateMinutes(startMin, endMin),
-                ).map { it.avgBpm.toInt() }
-            }.getOrDefault(emptyList())
-        }.orEmpty()
         val latestSleepHrvPoints = latestSleep?.let { s ->
             hrvRows.filter { it.startTimeEpochMs in s.startTime.toEpochMilli()..s.endTime.toEpochMilli() }
                 .sortedBy { it.startTimeEpochMs }
@@ -469,21 +473,56 @@ class InsightEvaluationCoordinator(
             runCatching { ClinicalReferenceRules.evaluateBodyTempReference(ClinicalReferenceRules.BodyTempInput(bodyTempSamples, refDate)) }.getOrNull()
         } else null
 
+        // Single batched heart_rate_minutes fetch covering sleep waterfall, nocturnal dip, and 42d TRIMP.
+        val hrGranted = granted(RecordTypeCode.HEART_RATE)
+        val latestHrRest = rhrDaily.maxByOrNull { it.first }?.second
+        val resolvedHrMax = hrMaxEstimate?.payload?.hrMaxBpm
+        val needsHrForWorkouts = exRows.isNotEmpty() &&
+            latestHrRest != null &&
+            resolvedHrMax != null &&
+            resolvedHrMax > latestHrRest
+        val collapsedHrMinutes: List<CachedHeartRateMinute> = if (hrGranted && (latestSleep != null || needsHrForWorkouts)) {
+            val baseHrStartMin = refDate.minusDays(42).atStartOfDay(zoneId).toEpochSecond() / 60L
+            val baseHrEndMin = refDate.plusDays(1).atStartOfDay(zoneId).toEpochSecond() / 60L
+            val sleepMinStart = sleepSessions.take(30).minOfOrNull { it.startTime.epochSecond / 60L }
+            val sleepMaxEnd = sleepSessions.take(30).maxOfOrNull {
+                maxOf(
+                    it.endTime.epochSecond / 60L,
+                    toLocalDate(it.endTime.toEpochMilli()).plusDays(1).atStartOfDay(zoneId).toEpochSecond() / 60L,
+                )
+            }
+            val exMinStart = exRows.minOfOrNull { it.startTimeEpochMs / 60_000L }
+            val exMaxEnd = exRows.maxOfOrNull { it.endTimeEpochMs / 60_000L }
+            val hrStartMin = listOfNotNull(baseHrStartMin, sleepMinStart, exMinStart).minOrNull() ?: baseHrStartMin
+            val hrEndMin = listOfNotNull(baseHrEndMin, sleepMaxEnd, exMaxEnd).maxOrNull() ?: baseHrEndMin
+            runCatching {
+                TimeSeriesLoader.collapseHeartRateMinutes(
+                    healthCacheRepository.getHeartRateMinutes(hrStartMin, hrEndMin),
+                )
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+
+        // Overnight waterfall points (best-effort)
+        val latestSleepHrPoints = latestSleep?.let { s ->
+            val startMin = s.startTime.epochSecond / 60L
+            val endMin = s.endTime.epochSecond / 60L
+            sliceByEpochMinute(collapsedHrMinutes, startMin, endMin).map { it.avgBpm.toInt() }
+        }.orEmpty()
+
         // Epic 12: Overnight HR Dip (sleep vs awake HR over last 30 nights)
-        val nocturnalHrDip = if (granted(RecordTypeCode.HEART_RATE) && sleepSessions.isNotEmpty()) {
+        val nocturnalHrDip = if (hrGranted && sleepSessions.isNotEmpty()) {
             runCatching {
                 val dipSamples = sleepSessions.take(30).mapNotNull { s ->
                     val sDate = toLocalDate(s.endTime.toEpochMilli())
                     val sStartMin = s.startTime.epochSecond / 60L
                     val sEndMin = s.endTime.epochSecond / 60L
-                    val sleepHr = TimeSeriesLoader.collapseHeartRateMinutes(
-                        healthCacheRepository.getHeartRateMinutes(sStartMin, sEndMin),
-                    )
+                    val sleepHr = sliceByEpochMinute(collapsedHrMinutes, sStartMin, sEndMin)
                     val dayStartMin = sDate.atStartOfDay(zoneId).toEpochSecond() / 60L
                     val dayEndMin = sDate.plusDays(1).atStartOfDay(zoneId).toEpochSecond() / 60L
-                    val awakeHr = TimeSeriesLoader.collapseHeartRateMinutes(
-                        healthCacheRepository.getHeartRateMinutes(dayStartMin, dayEndMin),
-                    ).filter { it.epochMinute !in sStartMin..sEndMin }
+                    val awakeHr = sliceByEpochMinute(collapsedHrMinutes, dayStartMin, dayEndMin)
+                        .filter { it.epochMinute !in sStartMin..sEndMin }
                     ExtendedOpenScienceRules.DailyHrDipSample(
                         dateIso = sDate.toString(),
                         sleepAvgBpm = sleepHr.takeIf { it.isNotEmpty() }?.map { it.avgBpm }?.average(),
@@ -499,8 +538,6 @@ class InsightEvaluationCoordinator(
         } else null
 
         // Epic 12: Banister TRIMP -> CTL/ATL/TSB & Foster weekly monotony/strain
-        val latestHrRest = rhrDaily.maxByOrNull { it.first }?.second
-        val resolvedHrMax = hrMaxEstimate?.payload?.hrMaxBpm
         val dailyTrimpByDate = mutableMapOf<LocalDate, Double>()
         val dailySrpeByDate = mutableMapOf<LocalDate, Double>()
         if (exRows.isNotEmpty()) {
@@ -512,12 +549,12 @@ class InsightEvaluationCoordinator(
                 if (rpe != null) {
                     dailySrpeByDate[d] = (dailySrpeByDate[d] ?: 0.0) + (durMin * rpe)
                 }
-                if (granted(RecordTypeCode.HEART_RATE) && latestHrRest != null && resolvedHrMax != null && resolvedHrMax > latestHrRest) {
-                    val hrMins = runCatching {
-                        TimeSeriesLoader.collapseHeartRateMinutes(
-                            healthCacheRepository.getHeartRateMinutes(row.startTimeEpochMs / 60_000L, row.endTimeEpochMs / 60_000L),
-                        )
-                    }.getOrDefault(emptyList())
+                if (hrGranted && latestHrRest != null && resolvedHrMax != null && resolvedHrMax > latestHrRest) {
+                    val hrMins = sliceByEpochMinute(
+                        collapsedHrMinutes,
+                        row.startTimeEpochMs / 60_000L,
+                        row.endTimeEpochMs / 60_000L,
+                    )
                     if (hrMins.isNotEmpty()) {
                         val trimpEval = ExtendedOpenScienceRules.evaluateBanisterTrimp(
                             ExtendedOpenScienceRules.BanisterTrimpInput(
@@ -558,33 +595,7 @@ class InsightEvaluationCoordinator(
             }.getOrNull()
         } else null
 
-        // Epic 12: Strictly opt-in (off by default) rough estimates
-        val huntFitnessAge = if (profile.showRoughEstimates) {
-            runCatching {
-                ExtendedOpenScienceRules.evaluateHuntFitnessAge(
-                    ExtendedOpenScienceRules.HuntFitnessAgeInput(
-                        ageYears = profile.ageYears,
-                        biologicalSex = profile.biologicalSex,
-                        waistCircumferenceCm = profile.waistCircumferenceCm,
-                        rhrBpm = latestHrRest,
-                        huntActivityIndex = profile.huntActivityIndex,
-                    ),
-                )
-            }.getOrNull()
-        } else null
-        val uthVo2MaxRatio = if (profile.showRoughEstimates) {
-            runCatching {
-                ExtendedOpenScienceRules.evaluateUthVo2MaxRatio(
-                    ExtendedOpenScienceRules.UthVo2MaxInput(
-                        hrMaxBpm = resolvedHrMax,
-                        hrRestBpm = latestHrRest,
-                        hrMaxIsEstimated = profile.measuredHrMaxBpm == null,
-                        hasSyncedVo2Max = vo2Samples.isNotEmpty(),
-                    ),
-                )
-            }.getOrNull()
-        } else null
-
+        val hasSyncedVo2 = vo2Samples.isNotEmpty()
         val latestMidpointHour = latestSleep?.let { s ->
             val midMs = (s.startTime.toEpochMilli() + s.endTime.toEpochMilli()) / 2L
             val zdt = Instant.ofEpochMilli(midMs).atZone(zoneId)
@@ -594,7 +605,7 @@ class InsightEvaluationCoordinator(
             (s.endTime.toEpochMilli() - s.startTime.toEpochMilli()).coerceAtLeast(0L) / 60_000.0
         }
 
-        return Epic2InsightSnapshot(
+        val baseSnapshot = Epic2InsightSnapshot(
             referenceDate = refDate,
             mvpaWeekly = mvpaWeekly,
             stepsDaily = stepsDaily,
@@ -635,13 +646,77 @@ class InsightEvaluationCoordinator(
             nocturnalHrDip = nocturnalHrDip,
             fitnessFatigue = fitnessFatigue,
             fosterMonotony = fosterMonotony,
-            huntFitnessAge = huntFitnessAge,
-            uthVo2MaxRatio = uthVo2MaxRatio,
             latestSleepMidpointHourLocal = latestMidpointHour,
             latestSleepDurationMinutes = sleepDuration?.payload?.durationMinutes?.toDouble() ?: latestSleepDurMin,
             latestSleepEfficiencyPct = sleepEfficiency?.payload?.efficiencyPct,
             sleepRegularityMidpointSdMin = sleepRegularity?.payload?.midpointSdMin,
+            latestRhrBpm = latestHrRest,
+            hasSyncedVo2Max = hasSyncedVo2,
         )
+        return recomputeRoughEstimatesOnly(baseSnapshot, profile)
+    }
+
+    /**
+     * Recomputes strictly opt-in rough aerobic estimates (HUNT fitness age, Uth VO2max ratio)
+     * purely in memory from an already-evaluated [Epic2InsightSnapshot] with zero DB reads.
+     */
+    fun recomputeRoughEstimatesOnly(
+        base: Epic2InsightSnapshot,
+        profile: LocalUserProfile,
+    ): Epic2InsightSnapshot {
+        val latestHrRest = base.latestRhrBpm
+        val resolvedHrMax = base.hrMaxEstimate?.payload?.hrMaxBpm
+        val huntFitnessAge = if (profile.showRoughEstimates) {
+            runCatching {
+                ExtendedOpenScienceRules.evaluateHuntFitnessAge(
+                    ExtendedOpenScienceRules.HuntFitnessAgeInput(
+                        ageYears = profile.ageYears,
+                        biologicalSex = profile.biologicalSex,
+                        waistCircumferenceCm = profile.waistCircumferenceCm,
+                        rhrBpm = latestHrRest,
+                        huntActivityIndex = profile.huntActivityIndex,
+                    ),
+                )
+            }.getOrNull()
+        } else null
+        val uthVo2MaxRatio = if (profile.showRoughEstimates) {
+            runCatching {
+                ExtendedOpenScienceRules.evaluateUthVo2MaxRatio(
+                    ExtendedOpenScienceRules.UthVo2MaxInput(
+                        hrMaxBpm = resolvedHrMax,
+                        hrRestBpm = latestHrRest,
+                        hrMaxIsEstimated = profile.measuredHrMaxBpm == null,
+                        hasSyncedVo2Max = base.hasSyncedVo2Max,
+                    ),
+                )
+            }.getOrNull()
+        } else null
+        return base.copy(
+            huntFitnessAge = huntFitnessAge,
+            uthVo2MaxRatio = uthVo2MaxRatio,
+        )
+    }
+
+    private fun sliceByEpochMinute(
+        sorted: List<CachedHeartRateMinute>,
+        startMin: Long,
+        endMin: Long,
+    ): List<CachedHeartRateMinute> {
+        if (sorted.isEmpty() || endMin < startMin) return emptyList()
+        var lo = 0
+        var hi = sorted.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (sorted[mid].epochMinute < startMin) lo = mid + 1 else hi = mid
+        }
+        val from = lo
+        lo = from
+        hi = sorted.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (sorted[mid].epochMinute <= endMin) lo = mid + 1 else hi = mid
+        }
+        return if (from < lo) sorted.subList(from, lo) else emptyList()
     }
 
     private fun toLocalDate(epochMs: Long): LocalDate =

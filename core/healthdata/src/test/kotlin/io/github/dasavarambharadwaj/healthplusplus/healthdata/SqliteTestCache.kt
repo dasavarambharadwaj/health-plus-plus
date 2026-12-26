@@ -25,7 +25,7 @@ import java.io.Closeable
 import java.io.File
 
 /**
- * Real SQLite (`BundledSQLiteDriver`) backing the KSP-exported `HealthCacheDatabase/1.json` schema
+ * Real SQLite (`BundledSQLiteDriver`) backing the KSP-exported `HealthCacheDatabase/2.json` schema
  * for JVM unit tests covering `INSERT OR IGNORE`, overlapping range queries, provenance `GROUP BY`,
  * range deletes, and transaction atomicity.
  */
@@ -53,7 +53,7 @@ class SqliteTestCache : Closeable {
 
     init {
         val schemaFile = locateSchemaFile(
-            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HealthCacheDatabase/1.json",
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HealthCacheDatabase/2.json",
         )
         val schema = schemaJson.decodeFromString(ExportedRoomSchema.serializer(), schemaFile.readText())
         for (entity in schema.database.entities) {
@@ -420,6 +420,28 @@ class SqliteTestCache : Closeable {
                 stmt.bindText(1, metricType)
                 stmt.bindText(2, localDate)
                 if (stmt.step()) readBucket(stmt) else null
+            } finally {
+                stmt.close()
+            }
+        }
+
+        override suspend fun findInDateRange(
+            metricType: String,
+            startDate: String,
+            endDate: String,
+        ): List<AggregateBucketEntity> {
+            val stmt = connection.prepare(
+                "SELECT * FROM aggregate_buckets " +
+                    "WHERE metric_type = ? AND local_date >= ? AND local_date <= ? " +
+                    "ORDER BY local_date ASC",
+            )
+            return try {
+                stmt.bindText(1, metricType)
+                stmt.bindText(2, startDate)
+                stmt.bindText(3, endDate)
+                val out = mutableListOf<AggregateBucketEntity>()
+                while (stmt.step()) out.add(readBucket(stmt))
+                out
             } finally {
                 stmt.close()
             }

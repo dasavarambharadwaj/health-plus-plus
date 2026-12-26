@@ -77,21 +77,34 @@ class TodayDataLoader(
         val trackRows = runCatching {
             ctx.buildTrackRows()
         }.getOrElse { emptyList() }
+        val ribbonStartDate = todayDate.minusDays(6)
+        val ribbonStepsDates = runCatching {
+            healthCacheRepository.getAggregateBucketsInRange(
+                AggregateMetricKey.STEPS_COUNT.storageKey,
+                ribbonStartDate.toString(),
+                todayDate.toString(),
+            ).mapTo(mutableSetOf()) { it.localDate }
+        }.getOrDefault(emptySet())
+        val ribbonKcalDates = runCatching {
+            healthCacheRepository.getAggregateBucketsInRange(
+                AggregateMetricKey.ACTIVE_CALORIES_KCAL.storageKey,
+                ribbonStartDate.toString(),
+                todayDate.toString(),
+            ).mapTo(mutableSetOf()) { it.localDate }
+        }.getOrDefault(emptySet())
+        val latestLocalDates = ctx.latestByTypeCode.values.mapTo(mutableSetOf()) { row ->
+            Instant.ofEpochMilli(row.startTimeEpochMs).atZone(zoneId).toLocalDate()
+        }
         val ribbon = (6 downTo 0).map { offset ->
             val d = todayDate.minusDays(offset.toLong())
-            val hasBucket = runCatching {
-                healthCacheRepository.getAggregateBucket(AggregateMetricKey.STEPS_COUNT.storageKey, d.toString()) != null ||
-                    healthCacheRepository.getAggregateBucket(AggregateMetricKey.ACTIVE_CALORIES_KCAL.storageKey, d.toString()) != null
-            }.getOrDefault(false)
+            val dIso = d.toString()
             TodayDateRibbonItem(
-                localDateIso = d.toString(),
+                localDateIso = dIso,
                 dayInitial = d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.US),
                 dayOfMonth = d.dayOfMonth,
                 isSelected = d == effectiveDate,
                 isToday = d == todayDate,
-                hasCachedData = hasBucket || ctx.latestByTypeCode.values.any { row ->
-                    Instant.ofEpochMilli(row.startTimeEpochMs).atZone(zoneId).toLocalDate() == d
-                },
+                hasCachedData = dIso in ribbonStepsDates || dIso in ribbonKcalDates || d in latestLocalDates,
             )
         }
         return TodaySnapshot(

@@ -32,6 +32,9 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedR
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.AggregateMetricKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.KSerializer
 import java.time.Instant
 import java.time.LocalDate
@@ -67,33 +70,113 @@ class TimeSeriesLoader(
     private val monthYearFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
     private val timeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
-    private suspend fun permissionMap(): Map<String, HealthPermissionState> =
-        runCatching { permissionStateRepository.getSnapshots().associate { it.permissionName to it.state } }
-            .getOrDefault(emptyMap())
+    private val cacheLock = Any()
+    private var cacheEpoch: Long = 0L
+    private val cache = object : LinkedHashMap<String, Any>(MAX_CACHE_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?): Boolean =
+            size > MAX_CACHE_ENTRIES
+    }
+
+    fun invalidateCache() {
+        synchronized(cacheLock) {
+            cacheEpoch += 1L
+            cache.clear()
+        }
+    }
+
+    private fun currentCacheEpoch(): Long = synchronized(cacheLock) {
+        cacheEpoch
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> getCached(key: String): T? = synchronized(cacheLock) {
+        cache[key] as? T
+    }
+
+    private fun putCached(key: String, value: Any, expectedEpoch: Long) {
+        synchronized(cacheLock) {
+            if (cacheEpoch == expectedEpoch) {
+                cache[key] = value
+            }
+        }
+    }
+
+    private suspend fun <T> safeRepoRead(
+        default: T,
+        onError: () -> Unit,
+        block: suspend () -> T,
+    ): T = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        onError()
+        default
+    }
+
+    private fun permSignatureFor(
+        perms: Map<String, HealthPermissionState>,
+        types: Iterable<RecordTypeCode>,
+    ): String = types.joinToString(",") { type ->
+        "${type.code}:${perms[type.permissionName]?.name ?: "NONE"}"
+    }
+
+    private suspend fun permissionMap(): Map<String, HealthPermissionState> = try {
+        permissionStateRepository.getSnapshots().associate { it.permissionName to it.state }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyMap()
+    }
 
     private fun isGranted(perms: Map<String, HealthPermissionState>, type: RecordTypeCode): Boolean =
         perms[type.permissionName] == HealthPermissionState.GRANTED
 
-    private suspend fun loadAggregateValueForDate(kind: SeriesKind, date: LocalDate): Double? {
-        val key = aggregateKeyFor(kind) ?: return null
-        val bucket = runCatching {
-            healthCacheRepository.getAggregateBucket(key.storageKey, date.toString())
-        }.getOrNull() ?: return null
-        val payload = decode(AggregateBucketPayload.serializer(), bucket.valueJson) ?: return null
-        val raw = payload.doubleValue ?: payload.longValue?.toDouble() ?: return null
-        return when (kind) {
-            SeriesKind.DISTANCE -> raw / 1000.0
-            SeriesKind.MINDFULNESS -> raw / 60.0
-            else -> raw
+    private suspend fun loadAggregateValuesInRange(
+        kind: SeriesKind,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        onError: () -> Unit,
+    ): Map<LocalDate, Double> {
+        val key = aggregateKeyFor(kind) ?: return emptyMap()
+        val buckets = safeRepoRead(emptyList(), onError) {
+            healthCacheRepository.getAggregateBucketsInRange(
+                key.storageKey,
+                startDate.toString(),
+                endDate.toString(),
+            )
         }
+        if (buckets.isEmpty()) return emptyMap()
+        val out = HashMap<LocalDate, Double>(buckets.size)
+        for (bucket in buckets) {
+            val date = runCatching { LocalDate.parse(bucket.localDate) }.getOrNull() ?: continue
+            val payload = decode(AggregateBucketPayload.serializer(), bucket.valueJson) ?: continue
+            val raw = payload.doubleValue ?: payload.longValue?.toDouble() ?: continue
+            out[date] = when (kind) {
+                SeriesKind.DISTANCE -> raw / 1000.0
+                SeriesKind.MINDFULNESS -> raw / 60.0
+                else -> raw
+            }
+        }
+        return out
     }
 
     suspend fun loadVitalsHub(): List<VitalSparkCardData> {
-        val perms = permissionMap()
+        val expectedEpoch = currentCacheEpoch()
         val today = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
+        val perms = permissionMap()
+        val cacheKey = if (perms.isNotEmpty()) {
+            "vitals_hub:$today:${permSignatureFor(perms, SeriesKind.vitalsHubKinds.map { it.recordType })}"
+        } else {
+            null
+        }
+        if (cacheKey != null) {
+            getCached<List<VitalSparkCardData>>(cacheKey)?.let { return it }
+        }
         val start30 = today.minusDays(29).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val endMs = today.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
-        return SeriesKind.vitalsHubKinds.map { kind ->
+        var hadError = false
+        val result = SeriesKind.vitalsHubKinds.map { kind ->
             if (!isGranted(perms, kind.recordType)) {
                 VitalSparkCardData(
                     kind = kind,
@@ -106,14 +189,14 @@ class TimeSeriesLoader(
                     hasPermission = false,
                 )
             } else {
-                val rows = runCatching {
+                val rows = safeRepoRead(emptyList(), { hadError = true }) {
                     if (kind == SeriesKind.SKIN_TEMP) {
                         healthCacheRepository.getOverlappingRecords(kind.recordType, start30, endMs)
                     } else {
                         healthCacheRepository.getRecordsInRange(kind.recordType, start30, endMs)
                     }
-                }.getOrDefault(emptyList())
-                val dailyValues = aggregateByLocalDate(kind, rows, today.minusDays(29), today)
+                }
+                val dailyValues = aggregateByLocalDate(kind, rows, today.minusDays(29), today) { hadError = true }
                 val range = computePersonalRange(dailyValues.values.toList())
                 val last7 = (6 downTo 0).map { offset ->
                     val d = today.minusDays(offset.toLong())
@@ -145,6 +228,10 @@ class TimeSeriesLoader(
                 )
             }
         }
+        if (cacheKey != null && !hadError && currentCoroutineContext().isActive) {
+            putCached(cacheKey, result, expectedEpoch)
+        }
+        return result
     }
 
     suspend fun loadMetricSeries(
@@ -152,10 +239,11 @@ class TimeSeriesLoader(
         range: TimeRangePreset,
         periodOffset: Int = 0,
     ): MetricSeriesData {
-        val perms = permissionMap()
-        val granted = isGranted(perms, kind.recordType)
+        val expectedEpoch = currentCacheEpoch()
         val today = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
         val safeOffset = periodOffset.coerceAtMost(0)
+        val perms = permissionMap()
+        val granted = isGranted(perms, kind.recordType)
         val (startDate, endDate, periodLabel) = dateWindow(range, safeOffset, today)
         if (!granted) {
             return MetricSeriesData(
@@ -173,16 +261,25 @@ class TimeSeriesLoader(
                 canAdvanceNext = safeOffset < 0,
             )
         }
+        val cacheKey = if (perms.isNotEmpty()) {
+            "metric_series:${kind.name}:${range.name}:$safeOffset:$today:${permSignatureFor(perms, listOf(kind.recordType))}"
+        } else {
+            null
+        }
+        if (cacheKey != null) {
+            getCached<MetricSeriesData>(cacheKey)?.let { return it }
+        }
         val queryStart = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val queryEnd = endDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
-        val rows = runCatching {
+        var hadError = false
+        val rows = safeRepoRead(emptyList(), { hadError = true }) {
             if (kind == SeriesKind.SKIN_TEMP) {
                 healthCacheRepository.getOverlappingRecords(kind.recordType, queryStart, queryEnd)
             } else {
                 healthCacheRepository.getRecordsInRange(kind.recordType, queryStart, queryEnd)
             }
-        }.getOrDefault(emptyList())
-        val dailyValues = aggregateByLocalDate(kind, rows, startDate, endDate)
+        }
+        val dailyValues = aggregateByLocalDate(kind, rows, startDate, endDate) { hadError = true }
         val points = buildBucketedPoints(kind, range, startDate, endDate, today, dailyValues)
         val numericValues = points.mapNotNull { it.value }
         val personalRange = if (!kind.isAdditive) computePersonalRange(numericValues) else null
@@ -214,7 +311,7 @@ class TimeSeriesLoader(
                 epochMs = pt.epochMs,
             )
         }
-        return MetricSeriesData(
+        val result = MetricSeriesData(
             kind = kind,
             range = range,
             periodOffset = safeOffset,
@@ -228,6 +325,10 @@ class TimeSeriesLoader(
             hasPermission = true,
             canAdvanceNext = safeOffset < 0,
         )
+        if (cacheKey != null && !hadError && currentCoroutineContext().isActive) {
+            putCached(cacheKey, result, expectedEpoch)
+        }
+        return result
     }
 
     suspend fun loadHeartRateSeries(
@@ -235,10 +336,11 @@ class TimeSeriesLoader(
         periodOffset: Int = 0,
         profile: LocalUserProfile = LocalUserProfile(),
     ): HeartRatePeriodData {
-        val perms = permissionMap()
-        val granted = isGranted(perms, RecordTypeCode.HEART_RATE)
+        val expectedEpoch = currentCacheEpoch()
         val today = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
         val safeOffset = periodOffset.coerceAtMost(0)
+        val perms = permissionMap()
+        val granted = isGranted(perms, RecordTypeCode.HEART_RATE)
         val (hrMax, hrMaxSource) = resolveHrMax(profile)
         val (startDate, endDate, periodLabel) = dateWindow(range, safeOffset, today)
         if (!granted) {
@@ -261,11 +363,21 @@ class TimeSeriesLoader(
                 isLatestFallback = false,
             )
         }
+        val cacheKey = if (perms.isNotEmpty()) {
+            val sig = permSignatureFor(perms, listOf(RecordTypeCode.HEART_RATE, RecordTypeCode.SLEEP_SESSION))
+            "hr_series:${range.name}:$safeOffset:$today:${profile.measuredHrMaxBpm}:${profile.ageYears}:$sig"
+        } else {
+            null
+        }
+        if (cacheKey != null) {
+            getCached<HeartRatePeriodData>(cacheKey)?.let { return it }
+        }
         val queryStartMs = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val queryEndMs = endDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
-        val rawMinutes = runCatching {
+        var hadError = false
+        val rawMinutes = safeRepoRead(emptyList(), { hadError = true }) {
             healthCacheRepository.getHeartRateMinutes(queryStartMs / 60_000L, queryEndMs / 60_000L)
-        }.getOrDefault(emptyList())
+        }
         // Collapse duplicate per-source rows into ONE entry per epochMinute (fixes 2x HR zone inflation & spikes).
         val minutes = collapseHeartRateMinutes(rawMinutes)
 
@@ -334,14 +446,14 @@ class TimeSeriesLoader(
         }
 
         val sleepWindow = if (range == TimeRangePreset.DAY && isGranted(perms, RecordTypeCode.SLEEP_SESSION)) {
-            runCatching {
+            safeRepoRead(null, { hadError = true }) {
                 healthCacheRepository.getOverlappingRecords(RecordTypeCode.SLEEP_SESSION, queryStartMs, queryEndMs)
                     .maxByOrNull { it.endTimeEpochMs - it.startTimeEpochMs }
                     ?.let { it.startTimeEpochMs to it.endTimeEpochMs }
-            }.getOrNull()
+            }
         } else null
 
-        return HeartRatePeriodData(
+        val result = HeartRatePeriodData(
             range = range,
             periodOffset = safeOffset,
             periodLabel = periodLabel,
@@ -359,16 +471,21 @@ class TimeSeriesLoader(
             hasPermission = true,
             isLatestFallback = false,
         )
+        if (cacheKey != null && !hadError && currentCoroutineContext().isActive) {
+            putCached(cacheKey, result, expectedEpoch)
+        }
+        return result
     }
 
     suspend fun loadSleepData(
         range: TimeRangePreset,
         periodOffset: Int = 0,
     ): SleepNightData {
-        val perms = permissionMap()
-        val granted = isGranted(perms, RecordTypeCode.SLEEP_SESSION)
+        val expectedEpoch = currentCacheEpoch()
         val today = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
         val safeOffset = periodOffset.coerceAtMost(0)
+        val perms = permissionMap()
+        val granted = isGranted(perms, RecordTypeCode.SLEEP_SESSION)
         val targetDate = today.plusDays(safeOffset.toLong())
         val periodLabel = dateLabel(targetDate, today)
         if (!granted) {
@@ -394,13 +511,22 @@ class TimeSeriesLoader(
                 canAdvanceNext = safeOffset < 0,
             )
         }
+        val cacheKey = if (perms.isNotEmpty()) {
+            "sleep:${range.name}:$safeOffset:$today:${permSignatureFor(perms, listOf(RecordTypeCode.SLEEP_SESSION))}"
+        } else {
+            null
+        }
+        if (cacheKey != null) {
+            getCached<SleepNightData>(cacheKey)?.let { return it }
+        }
         // Cover the full requested range (3M = 90d, Y = 365d) and use getOverlappingRecords.
         val lookbackDays = maxOf(35L, range.daySpan)
         val queryStart = targetDate.minusDays(lookbackDays).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val queryEnd = targetDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
-        val allRows = runCatching {
+        var hadError = false
+        val allRows = safeRepoRead(emptyList(), { hadError = true }) {
             healthCacheRepository.getOverlappingRecords(RecordTypeCode.SLEEP_SESSION, queryStart, queryEnd)
-        }.getOrDefault(emptyList())
+        }
 
         // Decode once per row to avoid repeated JSON deserialization.
         val decodedById = allRows.associate { it.recordId to decode(SleepSessionPayload.serializer(), it.payloadJson) }
@@ -453,7 +579,7 @@ class TimeSeriesLoader(
         }
 
         if (resolvedRow == null) {
-            return SleepNightData(
+            val emptyResult = SleepNightData(
                 date = targetDate,
                 periodLabel = periodLabel,
                 startMs = 0L,
@@ -474,6 +600,10 @@ class TimeSeriesLoader(
                 hasPermission = true,
                 canAdvanceNext = safeOffset < 0,
             )
+            if (cacheKey != null && !hadError && currentCoroutineContext().isActive) {
+                putCached(cacheKey, emptyResult, expectedEpoch)
+            }
+            return emptyResult
         }
         val payload = decodedById[resolvedRow.recordId]
         val stats = statsById[resolvedRow.recordId]!!
@@ -481,7 +611,7 @@ class TimeSeriesLoader(
             .orEmpty()
             .sortedBy { it.startTimeEpochMs }
             .map { SleepStageBlock(it.stage, it.startTimeEpochMs, it.endTimeEpochMs) }
-        return SleepNightData(
+        val result = SleepNightData(
             date = toLocalDate(resolvedRow.endTimeEpochMs),
             periodLabel = if (isFallback) "${dateLabel(toLocalDate(resolvedRow.endTimeEpochMs), today)} (latest)" else periodLabel,
             startMs = resolvedRow.startTimeEpochMs,
@@ -502,17 +632,22 @@ class TimeSeriesLoader(
             hasPermission = true,
             canAdvanceNext = safeOffset < 0,
         )
+        if (cacheKey != null && !hadError && currentCoroutineContext().isActive) {
+            putCached(cacheKey, result, expectedEpoch)
+        }
+        return result
     }
 
     suspend fun loadExercisePeriod(
         range: TimeRangePreset,
         periodOffset: Int = 0,
     ): ExercisePeriodData {
-        val perms = permissionMap()
-        val granted = isGranted(perms, RecordTypeCode.EXERCISE_SESSION)
+        val expectedEpoch = currentCacheEpoch()
         val today = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
         val safeOffset = periodOffset.coerceAtMost(0)
         val effectiveRange = if (range == TimeRangePreset.MONTH) TimeRangePreset.MONTH else TimeRangePreset.WEEK
+        val perms = permissionMap()
+        val granted = isGranted(perms, RecordTypeCode.EXERCISE_SESSION)
         val (startDate, endDate, periodLabel) = dateWindow(effectiveRange, safeOffset, today)
         val totalDays = generateSequence(startDate) { d -> if (d < endDate) d.plusDays(1) else null }.count()
         if (!granted) {
@@ -532,29 +667,47 @@ class TimeSeriesLoader(
                 canAdvanceNext = safeOffset < 0,
             )
         }
+        val cacheKey = if (perms.isNotEmpty()) {
+            val sig = permSignatureFor(
+                perms,
+                listOf(
+                    RecordTypeCode.EXERCISE_SESSION,
+                    RecordTypeCode.DISTANCE,
+                    RecordTypeCode.ACTIVE_CALORIES_BURNED,
+                    RecordTypeCode.HEART_RATE,
+                ),
+            )
+            "exercise:${effectiveRange.name}:$safeOffset:$today:$sig"
+        } else {
+            null
+        }
+        if (cacheKey != null) {
+            getCached<ExercisePeriodData>(cacheKey)?.let { return it }
+        }
         val queryStart = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val queryEnd = endDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
-        val sessionRows = runCatching {
+        var hadError = false
+        val sessionRows = safeRepoRead(emptyList(), { hadError = true }) {
             healthCacheRepository.getRecordsInRange(RecordTypeCode.EXERCISE_SESSION, queryStart, queryEnd)
-        }.getOrDefault(emptyList()).sortedByDescending { it.startTimeEpochMs }
+        }.sortedByDescending { it.startTimeEpochMs }
         val activeDays = sessionRows.map { toLocalDate(it.startTimeEpochMs) }.toSet()
 
         // Decode distance/kcal once and fetch HR minutes in ONE batched query (no N+1).
         val distEntries = if (isGranted(perms, RecordTypeCode.DISTANCE)) {
-            runCatching { healthCacheRepository.getOverlappingRecords(RecordTypeCode.DISTANCE, queryStart, queryEnd) }
-                .getOrDefault(emptyList())
-                .mapNotNull { r -> decode(DistancePayload.serializer(), r.payloadJson)?.meters?.let { Triple(r, it, r.dataOriginPackage) } }
+            safeRepoRead(emptyList(), { hadError = true }) {
+                healthCacheRepository.getOverlappingRecords(RecordTypeCode.DISTANCE, queryStart, queryEnd)
+            }.mapNotNull { r -> decode(DistancePayload.serializer(), r.payloadJson)?.meters?.let { Triple(r, it, r.dataOriginPackage) } }
         } else emptyList()
         val kcalEntries = if (isGranted(perms, RecordTypeCode.ACTIVE_CALORIES_BURNED)) {
-            runCatching { healthCacheRepository.getOverlappingRecords(RecordTypeCode.ACTIVE_CALORIES_BURNED, queryStart, queryEnd) }
-                .getOrDefault(emptyList())
-                .mapNotNull { r -> decode(EnergyPayload.serializer(), r.payloadJson)?.kilocalories?.let { Triple(r, it, r.dataOriginPackage) } }
+            safeRepoRead(emptyList(), { hadError = true }) {
+                healthCacheRepository.getOverlappingRecords(RecordTypeCode.ACTIVE_CALORIES_BURNED, queryStart, queryEnd)
+            }.mapNotNull { r -> decode(EnergyPayload.serializer(), r.payloadJson)?.kilocalories?.let { Triple(r, it, r.dataOriginPackage) } }
         } else emptyList()
         val hrMinutes = if (isGranted(perms, RecordTypeCode.HEART_RATE)) {
             collapseHeartRateMinutes(
-                runCatching {
+                safeRepoRead(emptyList(), { hadError = true }) {
                     healthCacheRepository.getHeartRateMinutes(queryStart / 60_000L, queryEnd / 60_000L)
-                }.getOrDefault(emptyList()),
+                },
             )
         } else emptyList()
 
@@ -600,7 +753,7 @@ class TimeSeriesLoader(
         }
 
         // Scope total distance & kcal strictly to the displayed tracked sessions (no double-counting).
-        return ExercisePeriodData(
+        val result = ExercisePeriodData(
             range = effectiveRange,
             periodOffset = safeOffset,
             periodLabel = periodLabel,
@@ -615,6 +768,10 @@ class TimeSeriesLoader(
             hasPermission = true,
             canAdvanceNext = safeOffset < 0,
         )
+        if (cacheKey != null && !hadError && currentCoroutineContext().isActive) {
+            putCached(cacheKey, result, expectedEpoch)
+        }
+        return result
     }
 
     suspend fun loadBloodPressurePoints(days: Long = 30): List<BloodPressurePoint> {
@@ -659,13 +816,15 @@ class TimeSeriesLoader(
         rows: List<CachedRecordRow>,
         startDate: LocalDate,
         endDate: LocalDate,
+        onError: () -> Unit,
     ): Map<LocalDate, Double> {
         val out = LinkedHashMap<LocalDate, Double>()
         val grouped = rows.groupBy { toLocalDate(it.startTimeEpochMs) }
         val dates = generateSequence(startDate) { d -> if (d < endDate) d.plusDays(1) else null }.toList()
+        val aggValues = loadAggregateValuesInRange(kind, startDate, endDate, onError)
         for (d in dates) {
             // 1. Prefer Health Connect's official deduplicated aggregate_bucket first!
-            val aggVal = loadAggregateValueForDate(kind, d)
+            val aggVal = aggValues[d]
             if (aggVal != null) {
                 out[d] = aggVal
                 continue
@@ -844,6 +1003,8 @@ class TimeSeriesLoader(
         runCatching { RecordPayloadCodec.decode(serializer, raw) }.getOrNull()
 
     companion object {
+        const val MAX_CACHE_ENTRIES = 32
+
         fun aggregateKeyFor(kind: SeriesKind): AggregateMetricKey? = when (kind) {
             SeriesKind.STEPS -> AggregateMetricKey.STEPS_COUNT
             SeriesKind.DISTANCE -> AggregateMetricKey.DISTANCE_METERS

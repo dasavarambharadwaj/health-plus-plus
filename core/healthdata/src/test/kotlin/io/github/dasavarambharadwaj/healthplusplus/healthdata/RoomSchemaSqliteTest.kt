@@ -2,8 +2,14 @@ package io.github.dasavarambharadwaj.healthplusplus.healthdata
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketDao
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketEntity
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.MIGRATION_1_2 as CACHE_MIGRATION_1_2
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DefaultDispatcherProvider
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.RoomHealthCacheRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.MIGRATION_1_2
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.state.MIGRATION_2_3
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -91,13 +97,13 @@ class RoomSchemaSqliteTest {
     @Test
     fun bothDatabasesExportSeparateSchemasAndRunOnRealSqlite() {
         val cacheSchema = loadSchema(
-            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HealthCacheDatabase/1.json",
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HealthCacheDatabase/2.json",
         )
         val stateSchema = loadSchema(
             "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.state.AppStateDatabase/3.json",
         )
 
-        assertEquals(1, cacheSchema.database.version)
+        assertEquals(2, cacheSchema.database.version)
         assertEquals(3, stateSchema.database.version)
 
         val cacheTables = cacheSchema.database.entities.map(EntityDef::tableName).toSet()
@@ -153,6 +159,43 @@ class RoomSchemaSqliteTest {
                 planStmt.close()
             }
             assertTrue("Expected index usage in query plan: $planDetails", planDetails.contains("idx_record_entries_type_start"))
+
+            val overlapPlanStmt = conn.prepare(
+                "EXPLAIN QUERY PLAN SELECT * FROM record_entries " +
+                    "WHERE type_code = 1 AND start_time_epoch_ms <= 2500 AND end_time_epoch_ms >= 500",
+            )
+            val overlapPlanDetails = try {
+                buildString {
+                    while (overlapPlanStmt.step()) {
+                        append(overlapPlanStmt.getText(3)).append(' ')
+                    }
+                }
+            } finally {
+                overlapPlanStmt.close()
+            }
+            assertTrue(
+                "Expected composite overlap index usage in query plan: $overlapPlanDetails",
+                overlapPlanDetails.contains("idx_record_entries_type_end_start"),
+            )
+
+            val bucketPlanStmt = conn.prepare(
+                "EXPLAIN QUERY PLAN SELECT * FROM aggregate_buckets " +
+                    "WHERE metric_type = 'STEPS_COUNT' AND local_date >= '2026-11-20' AND local_date <= '2026-12-26' " +
+                    "ORDER BY local_date ASC",
+            )
+            val bucketPlanDetails = try {
+                buildString {
+                    while (bucketPlanStmt.step()) {
+                        append(bucketPlanStmt.getText(3)).append(' ')
+                    }
+                }
+            } finally {
+                bucketPlanStmt.close()
+            }
+            assertTrue(
+                "Expected aggregate bucket index usage in query plan: $bucketPlanDetails",
+                bucketPlanDetails.contains("idx_aggregate_buckets_metric_date"),
+            )
 
             conn.execSQL("DELETE FROM record_entries WHERE record_id = 'rec-1'")
             val countStmt = conn.prepare("SELECT COUNT(*) FROM record_entries")
@@ -245,6 +288,150 @@ class RoomSchemaSqliteTest {
                 stmt.close()
             }
             assertEquals("true", value)
+        }
+    }
+
+    @Test
+    fun cacheSchemaV1MigratesToV2PreservingAllRowsOnRealSqlite() {
+        val cacheV1 = loadSchema(
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HealthCacheDatabase/1.json",
+        )
+        val cacheV2 = loadSchema(
+            "schemas/io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HealthCacheDatabase/2.json",
+        )
+        assertEquals(1, cacheV1.database.version)
+        assertEquals(2, cacheV2.database.version)
+
+        val expectedIndexNames = mutableSetOf<String>()
+        loadIntoInMemorySqlite(cacheV2) { conn ->
+            expectedIndexNames.addAll(readIndexNames(conn, "record_entries"))
+        }
+
+        loadIntoInMemorySqlite(cacheV1) { conn ->
+            conn.execSQL(
+                """
+                INSERT INTO record_entries (
+                    record_id, type_code, data_origin_package, recording_method,
+                    device_manufacturer, device_model, device_type,
+                    start_time_epoch_ms, end_time_epoch_ms,
+                    start_zone_offset_seconds, end_zone_offset_seconds,
+                    last_modified_epoch_ms, payload_version, payload_json
+                ) VALUES (
+                    'rec-v1', 1, 'com.example.fit', 2,
+                    'Example', 'Band', 6,
+                    1000, 5000, 0, 0, 5500, 1, '{"count":250}'
+                )
+                """.trimIndent(),
+            )
+            conn.execSQL(
+                "INSERT INTO type_state (type_code, permission_area, backfilled_from_epoch_ms, last_sync_epoch_ms, record_count, last_error_code) " +
+                    "VALUES (1, 'ACTIVITY', 1000, 5500, 1, NULL)",
+            )
+            conn.execSQL(
+                "INSERT INTO change_tokens (permission_area, token, acquired_epoch_ms, last_used_epoch_ms) " +
+                    "VALUES ('ACTIVITY', 'tok-123', 1000, 5500)",
+            )
+            conn.execSQL(
+                "INSERT INTO aggregate_buckets (bucket_key, metric_type, local_date, value_json, computed_epoch_ms, expires_epoch_ms) " +
+                    "VALUES ('STEPS_COUNT:2026-12-20', 'STEPS_COUNT', '2026-12-20', '{\"longValue\":250}', 1000, 999999)",
+            )
+            conn.execSQL(
+                "INSERT INTO heart_rate_minutes (epoch_minute, data_origin_package, min_bpm, max_bpm, avg_bpm, sample_count) " +
+                    "VALUES (1000, 'com.example.fit', 58, 64, 61.0, 4)",
+            )
+
+            CACHE_MIGRATION_1_2.migrate(conn)
+
+            val migratedIndexNames = readIndexNames(conn, "record_entries")
+            assertEquals(expectedIndexNames, migratedIndexNames)
+            assertTrue(
+                "Expected idx_record_entries_type_end_start after v1->v2 migration, got $migratedIndexNames",
+                "idx_record_entries_type_end_start" in migratedIndexNames,
+            )
+
+            val indexInfoStmt = conn.prepare("PRAGMA index_info(idx_record_entries_type_end_start)")
+            val indexColumns = try {
+                buildList {
+                    while (indexInfoStmt.step()) add(indexInfoStmt.getText(2))
+                }
+            } finally {
+                indexInfoStmt.close()
+            }
+            assertEquals(
+                listOf("type_code", "end_time_epoch_ms", "start_time_epoch_ms"),
+                indexColumns,
+            )
+
+            assertEquals("rec-v1", querySingleText(conn, "SELECT record_id FROM record_entries"))
+            assertEquals("tok-123", querySingleText(conn, "SELECT token FROM change_tokens"))
+            assertEquals("1", querySingleText(conn, "SELECT CAST(record_count AS TEXT) FROM type_state"))
+            assertEquals("2026-12-20", querySingleText(conn, "SELECT local_date FROM aggregate_buckets"))
+            assertEquals("61.0", querySingleText(conn, "SELECT CAST(avg_bpm AS TEXT) FROM heart_rate_minutes"))
+
+            val planStmt = conn.prepare(
+                "EXPLAIN QUERY PLAN SELECT * FROM record_entries " +
+                    "WHERE type_code = 1 AND start_time_epoch_ms <= 6000 AND end_time_epoch_ms >= 500",
+            )
+            val planDetails = try {
+                buildString {
+                    while (planStmt.step()) append(planStmt.getText(3)).append(' ')
+                }
+            } finally {
+                planStmt.close()
+            }
+            assertTrue(
+                "Expected composite overlap index usage after migration: $planDetails",
+                planDetails.contains("idx_record_entries_type_end_start"),
+            )
+        }
+    }
+
+    @Test
+    fun roomHealthCacheRepositoryBatchesAggregateBucketsInRange() = runTest {
+        SqliteTestCache().use { cache ->
+            var findCount = 0
+            var findInRangeCount = 0
+            val spyDao = object : AggregateBucketDao by cache.aggregateBucketDao {
+                override suspend fun find(metricType: String, localDate: String): AggregateBucketEntity? {
+                    findCount += 1
+                    return cache.aggregateBucketDao.find(metricType, localDate)
+                }
+
+                override suspend fun findInDateRange(
+                    metricType: String,
+                    startDate: String,
+                    endDate: String,
+                ): List<AggregateBucketEntity> {
+                    findInRangeCount += 1
+                    return cache.aggregateBucketDao.findInDateRange(metricType, startDate, endDate)
+                }
+            }
+            val rows = listOf(
+                AggregateBucketEntity("STEPS_COUNT:2026-11-19", "STEPS_COUNT", "2026-11-19", "{\"longValue\":100}", 1L, 99L),
+                AggregateBucketEntity("STEPS_COUNT:2026-12-26", "STEPS_COUNT", "2026-12-26", "{\"longValue\":400}", 1L, 99L),
+                AggregateBucketEntity("STEPS_COUNT:2026-11-20", "STEPS_COUNT", "2026-11-20", "{\"longValue\":200}", 1L, 99L),
+                AggregateBucketEntity("STEPS_COUNT:2026-12-01", "STEPS_COUNT", "2026-12-01", "{\"longValue\":300}", 1L, 99L),
+                AggregateBucketEntity("STEPS_COUNT:2026-12-27", "STEPS_COUNT", "2026-12-27", "{\"longValue\":500}", 1L, 99L),
+                AggregateBucketEntity("ACTIVE_CALORIES_KCAL:2026-12-01", "ACTIVE_CALORIES_KCAL", "2026-12-01", "{\"doubleValue\":350.0}", 1L, 99L),
+            )
+            rows.forEach { cache.aggregateBucketDao.replace(it) }
+
+            val repo = RoomHealthCacheRepository(
+                recordEntryDao = cache.recordEntryDao,
+                typeStateDao = cache.typeStateDao,
+                aggregateBucketDao = spyDao,
+                heartRateMinuteDao = cache.heartRateMinuteDao,
+                dispatchers = DefaultDispatcherProvider(),
+            )
+            val result = repo.getAggregateBucketsInRange("STEPS_COUNT", "2026-11-20", "2026-12-26")
+            assertEquals(listOf("2026-11-20", "2026-12-01", "2026-12-26"), result.map { it.localDate })
+            assertEquals(1, findInRangeCount)
+            assertEquals(0, findCount)
+
+            val emptyResult = repo.getAggregateBucketsInRange("STEPS_COUNT", "2026-12-30", "2026-12-01")
+            assertTrue(emptyResult.isEmpty())
+            val noneResult = repo.getAggregateBucketsInRange("STEPS_COUNT", "2025-01-01", "2025-01-31")
+            assertTrue(noneResult.isEmpty())
         }
     }
 
@@ -423,6 +610,20 @@ class RoomSchemaSqliteTest {
         val defaultValue: String?,
         val primaryKey: Int,
     )
+
+    private fun readIndexNames(
+        conn: androidx.sqlite.SQLiteConnection,
+        tableName: String,
+    ): Set<String> {
+        val stmt = conn.prepare("PRAGMA index_list($tableName)")
+        return try {
+            buildSet {
+                while (stmt.step()) add(stmt.getText(1))
+            }
+        } finally {
+            stmt.close()
+        }
+    }
 
     private fun readColumnInfo(
         conn: androidx.sqlite.SQLiteConnection,

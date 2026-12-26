@@ -13,6 +13,10 @@ import androidx.room.PrimaryKey
     tableName = "record_entries",
     indices = [
         Index(value = ["type_code", "start_time_epoch_ms"], name = "idx_record_entries_type_start"),
+        Index(
+            value = ["type_code", "end_time_epoch_ms", "start_time_epoch_ms"],
+            name = "idx_record_entries_type_end_start",
+        ),
         Index(value = ["start_time_epoch_ms", "end_time_epoch_ms"], name = "idx_record_entries_time_span"),
         Index(value = ["data_origin_package"], name = "idx_record_entries_origin"),
     ],

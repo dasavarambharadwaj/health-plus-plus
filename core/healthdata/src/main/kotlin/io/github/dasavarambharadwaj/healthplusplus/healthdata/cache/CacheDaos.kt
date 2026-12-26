@@ -169,6 +169,19 @@ interface AggregateBucketDao {
     )
     suspend fun find(metricType: String, localDate: String): AggregateBucketEntity?
 
+    @Query(
+        "SELECT * FROM aggregate_buckets " +
+            "WHERE metric_type = :metricType " +
+            "AND local_date >= :startDate " +
+            "AND local_date <= :endDate " +
+            "ORDER BY local_date ASC",
+    )
+    suspend fun findInDateRange(
+        metricType: String,
+        startDate: String,
+        endDate: String,
+    ): List<AggregateBucketEntity>
+
     @Query("SELECT * FROM aggregate_buckets ORDER BY metric_type ASC, local_date ASC")
     suspend fun getAll(): List<AggregateBucketEntity>
 

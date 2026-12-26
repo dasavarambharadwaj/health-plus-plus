@@ -42,12 +42,21 @@ class ExploreViewModel(
     private val zoneId: ZoneId = ZoneId.systemDefault(),
 ) : ViewModel() {
 
+    private data class ExploreQueryFingerprint(
+        val refreshTick: Long,
+        val grantedTypes: Set<RecordTypeCode>,
+        val typeStateFingerprint: List<Triple<Int, Int, Long?>>,
+    )
+
     private val refreshTick = MutableStateFlow(0L)
     private val baseState = MutableStateFlow(ExploreUiState())
     private val selectedType = MutableStateFlow<RecordTypeCode?>(null)
     private val detailState = MutableStateFlow<ExploreMetricDetailUi?>(null)
     private var latestPermissionByName: Map<String, HealthPermissionState> = emptyMap()
     private var latestMetricRowsByType: Map<RecordTypeCode, ExploreMetricRowUi> = emptyMap()
+    private var lastQueryFingerprint: ExploreQueryFingerprint? = null
+    private var cachedLatestByCode: Map<Int, CachedRecordRow> = emptyMap()
+    private var cachedProvenanceByCode: Map<Int, List<ExploreProvenanceItemUi>> = emptyMap()
     private var detailJob: Job? = null
 
     val uiState: StateFlow<ExploreUiState> = combine(baseState, detailState) { base, detail ->
@@ -71,10 +80,10 @@ class ExploreViewModel(
                 refreshTick,
                 permissionStateRepository.observeSnapshots(),
                 healthCacheRepository.observeTypeStates(),
-            ) { _, snapshots, typeStates ->
-                snapshots to typeStates
-            }.collectLatest { (snapshots, typeStates) ->
-                loadExplore(snapshots, typeStates)
+            ) { tick, snapshots, typeStates ->
+                Triple(tick, snapshots, typeStates)
+            }.collectLatest { (tick, snapshots, typeStates) ->
+                loadExplore(tick, snapshots, typeStates)
             }
         }
     }
@@ -114,6 +123,7 @@ class ExploreViewModel(
     }
 
     private suspend fun loadExplore(
+        tick: Long,
         snapshots: List<PermissionSnapshot>,
         typeStates: List<CachedTypeState>,
     ) {
@@ -134,12 +144,28 @@ class ExploreViewModel(
             clearDetail()
         }
 
+        val typeStateFingerprint = typeStates
+            .sortedBy(CachedTypeState::typeCode)
+            .map { Triple(it.typeCode, it.recordCount, it.lastSyncEpochMs) }
+        val queryFingerprint = ExploreQueryFingerprint(
+            refreshTick = tick,
+            grantedTypes = grantedTypes,
+            typeStateFingerprint = typeStateFingerprint,
+        )
+        val didReload = queryFingerprint != lastQueryFingerprint
+
         val latestByCode: Map<Int, CachedRecordRow>
         val provenanceByCode: Map<Int, List<ExploreProvenanceItemUi>>
         var errorMessage: String? = null
         if (grantedTypes.isEmpty()) {
+            lastQueryFingerprint = queryFingerprint
+            cachedLatestByCode = emptyMap()
+            cachedProvenanceByCode = emptyMap()
             latestByCode = emptyMap()
             provenanceByCode = emptyMap()
+        } else if (!didReload) {
+            latestByCode = cachedLatestByCode
+            provenanceByCode = cachedProvenanceByCode
         } else {
             val loaded = try {
                 withContext(dispatchers.io) {
@@ -158,6 +184,11 @@ class ExploreViewModel(
             }
             latestByCode = loaded.first
             provenanceByCode = loaded.second
+            if (errorMessage == null) {
+                lastQueryFingerprint = queryFingerprint
+                cachedLatestByCode = latestByCode
+                cachedProvenanceByCode = provenanceByCode
+            }
         }
 
         if (!hasSnapshot) {
@@ -270,7 +301,7 @@ class ExploreViewModel(
         )
 
         val stillOpenType = selectedType.value
-        if (stillOpenType != null && stillOpenType in grantedTypes) {
+        if (stillOpenType != null && stillOpenType in grantedTypes && didReload) {
             loadDetailForType(stillOpenType)
         }
     }
