@@ -147,10 +147,12 @@ internal class FakeHealthCacheRepository(
         it.metricType == metricType && it.localDate == localDate
     }
 
+    var heartRateMinutes: List<CachedHeartRateMinute> = emptyList()
+
     override suspend fun getHeartRateMinutes(
         startMinute: Long,
         endMinute: Long,
-    ): List<CachedHeartRateMinute> = emptyList()
+    ): List<CachedHeartRateMinute> = heartRateMinutes.filter { it.epochMinute in startMinute..endMinute }
 }
 
 internal class FakePermissionStateRepository(

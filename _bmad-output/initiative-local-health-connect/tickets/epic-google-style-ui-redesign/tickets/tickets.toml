@@ -1,0 +1,73 @@
+# Stories for E11: Google Health-Inspired Calm UI, Time-Series Charts & Interactive Scrubbing
+
+[[entry]]
+id = 1
+type = "story"
+title = "Calm matte tokens, D/W/M/3M/Y chrome, Room time-series loader, and shared Canvas chart kit"
+description = "Introduce Google Health matte dark surface tokens (#0E1011 canvas, #1A1D1F cards, #80D4FF active pill accent fallback), TimeSeriesLoader reading real D/W/M/3M/Y data from health_cache.db (including heart_rate_minutes and sleep sessions), and shared Compose charts (TimeRangePills, PeriodNavRow, PersonalRangeLineChart, RangeBarChart, VitalsSparklineCard, LearnMoreLink)."
+verify = "Unit tests verify TimeSeriesLoader bucket aggregation, personal-range quantiles, missing-day handling, and zero crashes on empty/denied caches."
+covers = ["INV-1", "INV-2", "INV-3", "INV-4"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Vitals sparkline hub and reusable MetricTrendDetailScreen across scalar metrics"
+description = "Deliver Google-style Vitals hub (Breathing rate, SpO2, RHR, HRV, Skin temperature variation) with 7-day personal-range mini sparklines and graceful 'No data' handling, plus reusable MetricTrendDetailScreen supporting D/W/M/3M/Y, < > reset, shaded personal-range line charts or bar charts, and daily/weekly/monthly breakdown rows for BR, SpO2, RHR, HRV, Skin Temp, Steps, Distance, Active Burn, Floors, VO2 Max, Weight, BMI, Body Fat, Lean/Bone/Water, BMR, Body Temp, Hydration, and Mindfulness."
+verify = "Every metric opens a real D/W/M/3M/Y trend screen from cached data with Learn more citations and clean empty states."
+covers = ["INV-3", "INV-4"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Interactive touch-scrubbable HeartRateDetailScreen with dotted zone lines and zone bars"
+description = "Deliver HeartRateDetailScreen matching the Google Health Heart Rate reference: D/W/M/3M/Y pills, < > reset, dynamic hero range or scrubbed sample readout with X dismiss, multi-color zone-encoded continuous curve from heart_rate_minutes over dotted threshold lines, vertical white scrub cursor + hollow ring, sleep window marker, accuracy/citation Learn more card, and Time in heart-rate zones horizontal progress bars."
+verify = "Scrub gesture updates hero BPM and timestamp cleanly; W/M/3M/Y aggregate min–max/avg ranges cleanly; zero fake samples."
+covers = ["INV-3", "INV-4"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Multi-lane connected SleepDetailScreen hypnogram with Timeline/Benchmarks/30-day chips"
+description = "Deliver SleepDetailScreen matching the Google Health Sleep reference: D/W/M/3M/Y pills, < > reset, hero duration/window/in-bed/efficiency with Learn more citation, multi-lane rounded pill hypnogram (Awake pink, REM light blue, Light blue, Deep purple) with translucent vertical transition connectors, bedtime/mid/wake axis, and Timeline / Benchmarks / 30-day average filter chips. Omits Restlessness unless present in Health Connect; zero Sleep Score."
+verify = "Hypnogram renders real SleepSession stages with smooth connectors, falls back cleanly on missing stages or denied permission, and switches chips cleanly."
+covers = ["INV-3", "INV-4"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Exercise Week/Month stadium-pill overview and calm matte adaptive WorkoutDetailScreen"
+description = "Rebuild WorkoutsOverviewScreen in the Google Health Exercise reference style: Week/Month pills, < > reset, 'X exercise days' hero, 7 vertical stadium-pill checkmarks (S M T W T F S), filter chips (Exercise days / Duration / Distance / Time), grouped Today/Yesterday workout rows showing open cited metrics (duration, kcal, avg %HRmax, or sRPE — zero Cardio Load), and restyle WorkoutDetailScreen in the same matte aesthetic with offline route canvas and scrubbable HR curve."
+verify = "Week/Month and filter chips update metrics from cached ExerciseSession rows; workout detail renders only recorded sensors; zero Cardio Load or map tiles."
+covers = ["INV-1", "INV-3", "INV-4"]
+after = [1, 3]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 6
+type = "story"
+title = "Matte Explore hub, Body/Clinical BP & CGM charts, Today/You restyle, tests, and v0.6.0 push"
+description = "Rebuild ExploreScreen into a clean Google-style category hub (Vitals, Sleep, Heart rate, Exercise, Activity, Body, Clinical + all 42 raw Health Connect types), restyle BodyClinicalScreen (Vitals-style composition cards + paired systolic–diastolic BP chart + scrubbable CGM target-band curve + opt-in toggles), refine TodayScreen & YouScreen into flat matte #0E1011/#1A1D1F cards, wire all routes, add dedicated unit & Compose tests, verify Gradle/lint/R8/manifest, bump v0.6.0, commit, tag, and push."
+verify = "All unit/Compose tests pass, lintDebug passes, assembleRelease passes, verify_release_manifest.sh prints PASS, and v0.6.0 is pushed."
+covers = ["INV-1", "INV-2", "INV-3", "INV-4"]
+after = [2, 3, 4, 5]
+hitl = true
+risk = "medium"
+refine = true

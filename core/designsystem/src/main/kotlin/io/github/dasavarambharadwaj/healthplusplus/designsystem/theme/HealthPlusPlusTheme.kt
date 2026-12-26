@@ -15,6 +15,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthExtendedColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthFocusPalettes
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
@@ -22,6 +23,8 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSee
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthThemeMode
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthThemeSeed
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthTypography
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LightHealthChartTokens
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.SeedPalette
@@ -144,9 +147,17 @@ fun HealthPlusPlusTheme(
         baseFocusColors
     }
 
+    val baseChartTokens = if (isDark) HealthChartTokens() else LightHealthChartTokens
+    val chartTokens = if (isAmoled) {
+        baseChartTokens.copy(canvas = HealthSeedPalettes.AmoledSurface)
+    } else {
+        baseChartTokens
+    }
+
     CompositionLocalProvider(
         LocalHealthColors provides extendedColors,
         LocalHealthFocusColors provides focusColors,
+        LocalHealthChartTokens provides chartTokens,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,

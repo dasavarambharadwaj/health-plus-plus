@@ -39,6 +39,7 @@ import io.github.dasavarambharadwaj.healthplusplus.designsystem.components.Statu
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
 
@@ -60,6 +61,10 @@ fun ExploreScreen(
     onOpenSleepRecovery: () -> Unit = {},
     onOpenWorkouts: () -> Unit = {},
     onOpenBodyClinical: () -> Unit = {},
+    onOpenVitals: () -> Unit = onOpenSleepRecovery,
+    onOpenHeartRate: () -> Unit = onOpenSleepRecovery,
+    onOpenSleep: () -> Unit = onOpenSleepRecovery,
+    onOpenSeries: (SeriesKind) -> Unit = {},
 ) {
     val colors = LocalHealthColors.current
     val sheetState = rememberBottomSheetState(
@@ -96,6 +101,10 @@ fun ExploreScreen(
                         onOpenSleepRecovery = onOpenSleepRecovery,
                         onOpenWorkouts = onOpenWorkouts,
                         onOpenBodyClinical = onOpenBodyClinical,
+                        onOpenVitals = onOpenVitals,
+                        onOpenHeartRate = onOpenHeartRate,
+                        onOpenSleep = onOpenSleep,
+                        onOpenSeries = onOpenSeries,
                     )
                 }
             }

@@ -7,10 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,23 +23,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
-import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.payload
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Upgraded Vibrant **`V1` Editorial Lens Stack** (`E07` Shared Hub) linking directly to
- * Sleep/Recovery/Cardio (`E07`), Adaptive Workouts (`E08`), and Visual Body/Clinical (`E09`).
+ * Calm matte Google Health-style category hub (`E11.6`). Zero heavy gradients — flat `#1A1D1F`
+ * rounded cards routing directly to `Vitals`, `Heart rate`, `Sleep`, `Exercise`, `Activity`,
+ * and `Body & Clinical` (plus quick `D/W/M/3M/Y` trend links).
  */
 @Composable
 fun ExploreLensStackHeader(
@@ -47,280 +48,207 @@ fun ExploreLensStackHeader(
     onOpenWorkouts: () -> Unit,
     onOpenBodyClinical: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenVitals: () -> Unit = onOpenSleepRecovery,
+    onOpenHeartRate: () -> Unit = onOpenSleepRecovery,
+    onOpenSleep: () -> Unit = onOpenSleepRecovery,
+    onOpenSeries: (SeriesKind) -> Unit = {},
 ) {
-    val focus = LocalHealthFocusColors.current
+    val ct = LocalHealthChartTokens.current
+    val rhr = snapshot?.rhrBaseline?.payload?.latestBpm
+    val hrv = snapshot?.hrvBaseline?.payload?.latestMs
+    val sleepDur = snapshot?.sleepDuration?.payload?.durationMinutes
+    val sleepEff = snapshot?.sleepEfficiency?.payload?.efficiencyPct
+    val mvpa = snapshot?.mvpaWeekly?.payload?.equivalentMinutes
+    val steps = snapshot?.stepsDaily?.payload?.todaySteps
+    val weightKg = snapshot?.weightTrend?.payload?.latestKg
+    val bp = snapshot?.bpRef?.payload
+
+    val vitalsValue = buildString {
+        if (hrv != null) append("HRV ${hrv.roundToInt()} ms")
+        if (rhr != null) {
+            if (isNotEmpty()) append(" · ")
+            append("RHR ${rhr.roundToInt()} bpm")
+        }
+        if (isEmpty()) append("BR · SpO2 · RHR · HRV · Skin temp")
+    }
+    val sleepValue = if (sleepDur != null) {
+        val eff = sleepEff?.let { " · ${it.roundToInt()}% eff" }.orEmpty()
+        "${TimeSeriesLoader.formatDuration(sleepDur.roundToInt())}$eff"
+    } else {
+        "Multi-lane hypnogram"
+    }
+    val activityValue = when {
+        steps != null -> "${TimeSeriesLoader.formatValue(steps.toDouble(), 0)} steps today"
+        mvpa != null -> "${mvpa.roundToInt()} MVPA min/wk"
+        else -> "Steps · Distance · Active burn"
+    }
+    val bodyValue = when {
+        bp != null -> "${bp.systolic.roundToInt()}/${bp.diastolic.roundToInt()} mmHg"
+        weightKg != null -> "${TimeSeriesLoader.formatValue(weightKg, 1)} kg"
+        else -> "Weight · BP · Glucose · Temp"
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("explore_lens_stack"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 1. Sleep Lens (Vibrant Purple Gradient + Live Stage Ribbon)
-        val sleepDur = snapshot?.sleepDuration?.payload
-        val sleepEff = snapshot?.sleepEfficiency?.payload
-        val sleepStages = snapshot?.sleepStages?.payload
-        val sleepSri = snapshot?.sleepRegularity?.payload
-        Box(
+        ExploreCategoryCard(
+            badge = "♥",
+            badgeBg = ct.inRangeBand,
+            badgeTint = ct.inRangeGreen,
+            title = "Vitals",
+            subtitle = vitalsValue,
+            onClick = onOpenVitals,
+            testTag = "explore_lens_vitals",
+        )
+        ExploreCategoryCard(
+            badge = "♡",
+            badgeBg = Color(0xFF2D1924),
+            badgeTint = ct.zonePeak,
+            title = "Heart rate",
+            subtitle = "Intraday curve · Zones · Scrub",
+            onClick = onOpenHeartRate,
+            testTag = "explore_lens_heart_rate",
+        )
+        ExploreCategoryCard(
+            badge = "☾",
+            badgeBg = Color(0xFF231B33),
+            badgeTint = ct.sleepDeep,
+            title = "Sleep",
+            subtitle = sleepValue,
+            onClick = onOpenSleep,
+            testTag = "explore_lens_sleep",
+        )
+        ExploreCategoryCard(
+            badge = "↗",
+            badgeBg = ct.exerciseTealTrack,
+            badgeTint = ct.exerciseTeal,
+            title = "Exercise",
+            subtitle = "Week & Month · Checkmarks · Routes",
+            onClick = onOpenWorkouts,
+            testTag = "explore_lens_workouts",
+        )
+        ExploreCategoryCard(
+            badge = "◌",
+            badgeBg = Color(0xFF142838),
+            badgeTint = ct.linkAccent,
+            title = "Activity trends",
+            subtitle = activityValue,
+            onClick = { onOpenSeries(SeriesKind.STEPS) },
+            testTag = "explore_lens_activity",
+        )
+        ExploreCategoryCard(
+            badge = "⊞",
+            badgeBg = ct.pillSurface,
+            badgeTint = ct.textPrimary,
+            title = "Body & clinical",
+            subtitle = bodyValue,
+            onClick = onOpenBodyClinical,
+            testTag = "explore_lens_body",
+        )
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("explore_lens_sleep")
-                .clip(RoundedCornerShape(HealthRadii.Large))
-                .background(Brush.linearGradient(listOf(focus.purple.track, focus.purple.fill)))
-                .clickable(role = Role.Button, onClick = onOpenSleepRecovery)
-                .padding(14.dp),
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "☾ SLEEP",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                        color = focus.purple.bright,
-                    )
-                    val badge = buildString {
-                        if (sleepEff != null) append("Eff ${sleepEff.efficiencyPct.roundToInt()}%")
-                        if (sleepSri != null) {
-                            if (isNotEmpty()) append(" · ")
-                            append("SRI ${sleepSri.sriScore.roundToInt()}")
-                        }
-                        if (isEmpty()) append("Open ›")
-                    }
-                    LensChip(text = badge, color = focus.purple.bright, bg = focus.purple.iconBg)
-                }
-                Text(
-                    text = sleepDur?.let { "${it.durationMinutes.roundToInt() / 60}h ${it.durationMinutes.roundToInt() % 60}m" } ?: "—",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = Color.White,
-                )
-                if (sleepStages != null) {
-                    val light = (sleepStages.lightPct / 100.0).toFloat().coerceAtLeast(0.05f)
-                    val deep = (sleepStages.deepPct / 100.0).toFloat().coerceAtLeast(0.05f)
-                    val rem = (sleepStages.remPct / 100.0).toFloat().coerceAtLeast(0.05f)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(9.dp)
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(Color.White.copy(alpha = 0.14f)),
-                    ) {
-                        Box(modifier = Modifier.weight(light).fillMaxHeight().background(Color(0xFFD8C1FF)))
-                        Box(modifier = Modifier.weight(deep).fillMaxHeight().background(Color(0xFF79B4FF)))
-                        Box(modifier = Modifier.weight(rem).fillMaxHeight().background(Color(0xFFFF9DE2)))
-                    }
-                }
-            }
-        }
-
-        // 2. Recovery & Cardio Lens (Vibrant Blue Gradient + Unweighted Pills)
-        val rec = snapshot?.recoverySummary?.payload
-        val hrv = snapshot?.hrvBaseline?.payload
-        val rhr = snapshot?.rhrBaseline?.payload
-        val vo2 = snapshot?.vo2Max?.payload
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("explore_lens_recovery")
-                .clip(RoundedCornerShape(HealthRadii.Large))
-                .background(Brush.linearGradient(listOf(focus.blue.track, focus.blue.fill)))
-                .clickable(role = Role.Button, onClick = onOpenSleepRecovery)
-                .padding(14.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "♥ RECOVERY & CARDIO",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                        color = focus.blue.bright,
-                    )
-                    LensChip(
-                        text = rec?.let { "${it.inRangeCount}/${it.availableCount} in range" } ?: "Open ›",
-                        color = Color(0xFF84DF9D),
-                        bg = Color(0xFF163623),
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Column {
-                        Text(
-                            text = hrv?.let { "${String.format(Locale.US, "%.0f", it.latestMs)} ms" } ?: "—",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = Color.White,
-                        )
-                        Text("HRV", style = MaterialTheme.typography.labelSmall, color = focus.blue.bright)
-                    }
-                    Column {
-                        Text(
-                            text = rhr?.let { "${it.latestBpm.roundToInt()} bpm" } ?: "—",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = Color.White,
-                        )
-                        Text("RHR", style = MaterialTheme.typography.labelSmall, color = focus.blue.bright)
-                    }
-                    if (vo2 != null) {
-                        Column {
-                            Text(
-                                text = String.format(Locale.US, "%.1f", vo2.latestVo2),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color.White,
-                            )
-                            Text("VO2 max", style = MaterialTheme.typography.labelSmall, color = focus.blue.bright)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Workouts & Activity Lens (Vibrant Teal Gradient + 7d Mini Bars)
-        val mvpa = snapshot?.mvpaWeekly?.payload
-        val strength = snapshot?.strengthDays?.payload
-        val weeklyBars = snapshot?.recentWeeklyWorkoutMinutes.orEmpty()
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("explore_lens_workouts")
-                .clip(RoundedCornerShape(HealthRadii.Large))
-                .background(Brush.linearGradient(listOf(focus.teal.track, focus.teal.fill)))
-                .clickable(role = Role.Button, onClick = onOpenWorkouts)
-                .padding(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        text = "▶ WORKOUTS & LOAD",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                        color = focus.teal.bright,
-                    )
-                    Text(
-                        text = mvpa?.let { "${it.equivalentMinutes.roundToInt()} eq. min" } ?: "View sessions ›",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = Color.White,
-                    )
-                    LensChip(
-                        text = strength?.let { "${it.strengthDays}/2 strength d" } ?: "WHO ≥2d",
-                        color = focus.teal.bright,
-                        bg = focus.teal.iconBg,
-                    )
-                }
-                if (weeklyBars.isNotEmpty()) {
-                    MiniBarsCanvas(
-                        values = weeklyBars,
-                        activeColor = focus.teal.bright,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .height(40.dp)
-                            .fillMaxWidth(0.42f),
-                    )
-                }
-            }
-        }
-
-        // 4. Body & Clinical Vitals Lens (Vibrant Amber Gradient + Mini BP Scale)
-        val bp = snapshot?.bpRef?.payload
-        val spo2 = snapshot?.spo2Ref?.payload
-        val wt = snapshot?.weightTrend?.payload
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("explore_lens_body")
-                .clip(RoundedCornerShape(HealthRadii.Large))
-                .background(Brush.linearGradient(listOf(focus.amber.track, MaterialTheme.colorScheme.surfaceContainer)))
-                .clickable(role = Role.Button, onClick = onOpenBodyClinical)
-                .padding(14.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "◎ BODY & CLINICAL VITALS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                        color = focus.amber.bright,
-                    )
-                    LensChip(text = "Gauges ›", color = focus.amber.bright, bg = focus.amber.iconBg)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = bp?.let { "${it.systolic.roundToInt()}/${it.diastolic.roundToInt()}" } ?: "—",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = spo2?.let { "${it.latestPct.roundToInt()}%" } ?: "—",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = wt?.let { "${String.format(Locale.US, "%.1f", it.latestKg)} kg" } ?: "—",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(percent = 50)),
-                ) {
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFF69E693)))
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFFFFCA3A)))
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFFFFA25C)))
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFFFF8A80)))
-                }
-            }
+            QuickTrendChip("Steps", Modifier.weight(1f)) { onOpenSeries(SeriesKind.STEPS) }
+            QuickTrendChip("VO₂ max", Modifier.weight(1f)) { onOpenSeries(SeriesKind.VO2_MAX) }
+            QuickTrendChip("Weight", Modifier.weight(1f)) { onOpenSeries(SeriesKind.WEIGHT) }
+            QuickTrendChip("Burn", Modifier.weight(1f)) { onOpenSeries(SeriesKind.ACTIVE_CALORIES) }
         }
     }
 }
 
 @Composable
-private fun LensChip(text: String, color: Color, bg: Color) {
+private fun ExploreCategoryCard(
+    badge: String,
+    badgeBg: Color,
+    badgeTint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val ct = LocalHealthChartTokens.current
     Surface(
-        shape = RoundedCornerShape(percent = 50),
-        color = bg,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(20.dp),
+        color = ct.card,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
-            color = color,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(badge, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = badgeTint)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
+                Text(subtitle, fontSize = 12.sp, color = ct.textSecondary)
+            }
+            Text("›", fontSize = 20.sp, color = ct.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun QuickTrendChip(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val ct = LocalHealthChartTokens.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(percent = 50),
+        color = ct.pillSurface,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary, maxLines = 1)
+        }
     }
 }
 
 @Composable
 fun MiniBarsCanvas(
-    values: List<Double>,
-    activeColor: Color,
+    values: List<Float>,
+    barColor: Color,
+    mutedColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.height(34.dp)) {
         if (values.isEmpty()) return@Canvas
-        val max = values.max().coerceAtLeast(1.0)
-        val count = values.size
-        val gap = 6f
-        val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(4f)
-        values.forEachIndexed { idx, v ->
-            val h = ((v / max).toFloat().coerceIn(0.12f, 1f)) * size.height
-            val color = if (idx == count - 1) activeColor else Color.White.copy(alpha = 0.25f)
+        val maxVal = values.maxOrNull()?.takeIf { it > 0f } ?: 1f
+        val slotW = size.width / values.size
+        val barW = (slotW * 0.6f).coerceAtLeast(3f)
+        values.forEachIndexed { idx, value ->
+            val h = ((value / maxVal).coerceIn(0.08f, 1f)) * size.height
             drawRoundRect(
-                color = color,
-                topLeft = Offset(idx * (barWidth + gap), size.height - h),
-                size = Size(barWidth, h),
-                cornerRadius = CornerRadius(6f, 6f),
+                color = if (idx == values.lastIndex) barColor else mutedColor,
+                topLeft = Offset(slotW * idx + (slotW - barW) / 2f, size.height - h),
+                size = Size(barW, h),
+                cornerRadius = CornerRadius(4f, 4f),
             )
         }
     }

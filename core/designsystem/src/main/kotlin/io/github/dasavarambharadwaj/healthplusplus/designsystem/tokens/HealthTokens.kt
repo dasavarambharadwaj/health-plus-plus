@@ -76,10 +76,10 @@ data class HealthFocusColors(
 
 object HealthFocusPalettes {
     val Dark = HealthFocusColors(
-        background = Color(0xFF121315),
-        surface = Color(0xFF222427),
-        surfaceEmpty = Color(0xFF1B1D20),
-        surfaceHigh = Color(0xFF2B2E33),
+        background = Color(0xFF0E1011),
+        surface = Color(0xFF1A1D1F),
+        surfaceEmpty = Color(0xFF141618),
+        surfaceHigh = Color(0xFF24272B),
         teal = HealthCategoryPalette(
             fill = Color(0xFF00736B),
             track = Color(0xFF003E3A),
@@ -340,3 +340,70 @@ val LocalHealthColors = staticCompositionLocalOf {
 }
 
 val LocalHealthFocusColors = staticCompositionLocalOf { HealthFocusPalettes.Dark }
+
+/**
+ * Calm matte Google Health-inspired chart & chrome colors (`E11`).
+ * Used strictly for data visualization, connected range pills, and calm flat cards.
+ */
+@Immutable
+data class HealthChartTokens(
+    val canvas: Color = Color(0xFF0E1011),
+    val card: Color = Color(0xFF1A1D1F),
+    val cardSubtle: Color = Color(0xFF141618),
+    val pillSurface: Color = Color(0xFF232629),
+    val pillSelectedBg: Color = Color(0xFF80D4FF),
+    val pillSelectedInk: Color = Color(0xFF00273B),
+    val chipSelectedBg: Color = Color(0xFF0C4A6E),
+    val chipSelectedInk: Color = Color(0xFFCDEEFF),
+    val linkAccent: Color = Color(0xFF82CFFF),
+    val inRangeGreen: Color = Color(0xFF62D37D),
+    val inRangeBand: Color = Color(0xFF1B3422),
+    val outOfRangeAmber: Color = Color(0xFFF5B942),
+    val exerciseTeal: Color = Color(0xFF45D9C8),
+    val exerciseTealTrack: Color = Color(0xFF142D2B),
+    val sleepAwake: Color = Color(0xFFF48FB1),
+    val sleepRem: Color = Color(0xFFA8E0F9),
+    val sleepLight: Color = Color(0xFF7BB6FF),
+    val sleepDeep: Color = Color(0xFF9B6BFF),
+    val sleepTrack: Color = Color(0xFF24272B),
+    val zoneLight: Color = Color(0xFF4FC3F7),
+    val zoneModerate: Color = Color(0xFF69D687),
+    val zoneVigorous: Color = Color(0xFFFFB74D),
+    val zonePeak: Color = Color(0xFFF06292),
+    val scrubLine: Color = Color(0xFFFFFFFF),
+    val textPrimary: Color = Color(0xFFF1F3F5),
+    val textSecondary: Color = Color(0xFF9AA0A6),
+    val divider: Color = Color(0xFF262A2E),
+)
+
+val LightHealthChartTokens = HealthChartTokens(
+    canvas = Color(0xFFF6F7F9),
+    card = Color(0xFFFFFFFF),
+    cardSubtle = Color(0xFFECEFF3),
+    pillSurface = Color(0xFFE6EAF0),
+    pillSelectedBg = Color(0xFF006494),
+    pillSelectedInk = Color(0xFFFFFFFF),
+    chipSelectedBg = Color(0xFFCEE9FF),
+    chipSelectedInk = Color(0xFF003552),
+    linkAccent = Color(0xFF006494),
+    inRangeGreen = Color(0xFF1E7E3E),
+    inRangeBand = Color(0xFFD6F0DD),
+    outOfRangeAmber = Color(0xFFC27803),
+    exerciseTeal = Color(0xFF00837B),
+    exerciseTealTrack = Color(0xFFD4EFEC),
+    sleepAwake = Color(0xFFC2185B),
+    sleepRem = Color(0xFF0288D1),
+    sleepLight = Color(0xFF2962FF),
+    sleepDeep = Color(0xFF651FFF),
+    sleepTrack = Color(0xFFE8EBF0),
+    zoneLight = Color(0xFF0288D1),
+    zoneModerate = Color(0xFF2E7D32),
+    zoneVigorous = Color(0xFFEF6C00),
+    zonePeak = Color(0xFFD81B60),
+    scrubLine = Color(0xFF1A1D1F),
+    textPrimary = Color(0xFF16181A),
+    textSecondary = Color(0xFF5F6368),
+    divider = Color(0xFFDADCE0),
+)
+
+val LocalHealthChartTokens = staticCompositionLocalOf { HealthChartTokens() }

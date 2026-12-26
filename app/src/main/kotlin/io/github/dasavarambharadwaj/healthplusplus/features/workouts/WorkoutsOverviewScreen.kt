@@ -1,7 +1,6 @@
 package io.github.dasavarambharadwaj.healthplusplus.features.workouts
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,41 +9,49 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
-import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
-import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
-import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthFocusColors
-import io.github.dasavarambharadwaj.healthplusplus.features.explore.MiniBarsCanvas
-import io.github.dasavarambharadwaj.healthplusplus.features.insights.CitationFootnotePill
+import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthChartTokens
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.ExerciseDayPillsRow
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.ExercisePeriodData
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.ExerciseSessionCardData
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.FilterChipRow
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.LearnMoreLink
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.PeriodNavRow
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeRangePills
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeRangePreset
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceBottomSheetHost
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.EvidenceDisclosureUi
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.payload
-import io.github.dasavarambharadwaj.healthplusplus.features.insights.summaryText
-import kotlin.math.roundToInt
+import io.github.dasavarambharadwaj.healthplusplus.insights.citations.InstitutionalCitationCatalog
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 data class WorkoutListItemUi(
     val recordId: String,
@@ -63,8 +70,10 @@ data class PlannedWorkoutItemUi(
 )
 
 /**
- * `E08` — Workouts, Uncoupled 4-Week Load & Planned Training overview.
- * Zero coupled ACWR injury-risk labels (`INV-3`).
+ * Exact Google Health **`Exercise` Overview Screen** (`E11.5`):
+ * `Week | Month` pills, `< > ↺`, `X of Y exercise days` hero, 7 vertical stadium-pill checkmarks,
+ * filter chips (`Exercise days | Duration | Distance | Energy`), and grouped `Today / Yesterday`
+ * workout rows showing open cited metrics (ZERO black-box Cardio Load per `INV-3`).
  */
 @Composable
 fun WorkoutsOverviewScreen(
@@ -74,270 +83,240 @@ fun WorkoutsOverviewScreen(
     onBack: () -> Unit,
     onOpenWorkout: (String) -> Unit,
     modifier: Modifier = Modifier,
+    timeSeriesLoader: TimeSeriesLoader? = null,
+    dispatchers: DispatcherProvider? = null,
 ) {
-    val colors = LocalHealthColors.current
-    val focus = LocalHealthFocusColors.current
+    val ct = LocalHealthChartTokens.current
+    var selectedRange by remember { mutableStateOf(TimeRangePreset.WEEK) }
+    var periodOffset by remember(selectedRange) { mutableIntStateOf(0) }
+    var selectedFilter by remember { mutableIntStateOf(0) } // 0=Days, 1=Duration, 2=Distance, 3=Energy
+    var periodData by remember { mutableStateOf<ExercisePeriodData?>(null) }
     var activeEvidence by remember { mutableStateOf<EvidenceDisclosureUi?>(null) }
+
+    if (timeSeriesLoader != null && dispatchers != null) {
+        LaunchedEffect(selectedRange, periodOffset) {
+            periodData = withContext(dispatchers.io) {
+                runCatching { timeSeriesLoader.loadExercisePeriod(selectedRange, periodOffset) }.getOrNull()
+            }
+        }
+    }
+
+    val whoDisclosure = remember {
+        EvidenceDisclosureUi(
+            title = "Weekly Exercise & Strength Guidance",
+            ruleId = "WHO_WEEKLY_EXERCISE",
+            summaryText = "WHO recommends ≥150 min moderate (or ≥75 min vigorous) aerobic activity plus ≥2 muscle-strengthening days/week. Displays raw session metrics — zero black-box Cardio Load or ACWR scores.",
+            caveatText = "Non-diagnostic tracking reference.",
+            citations = listOfNotNull(
+                InstitutionalCitationCatalog.byId(InstitutionalCitationCatalog.WHO_PA_2020),
+                InstitutionalCitationCatalog.byId(InstitutionalCitationCatalog.FOSTER_SRPE_2001),
+            ),
+        )
+    }
 
     Surface(
         modifier = modifier
             .fillMaxSize()
             .testTag("workouts_overview_screen"),
-        color = MaterialTheme.colorScheme.background,
+        color = ct.canvas,
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = HealthSpacing.CompactHorizontalMargin,
-                end = HealthSpacing.CompactHorizontalMargin,
-                top = HealthSpacing.Space4,
-                bottom = HealthSpacing.Space6,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "wk_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    TextButton(onClick = onBack, modifier = Modifier.testTag("workouts_back")) {
-                        Text("‹ Explore")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onBack, modifier = Modifier.testTag("workouts_back")) {
+                            Text("←", fontSize = 20.sp, color = ct.textPrimary)
+                        }
+                        Text("Exercise", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
                     }
-                    Text(
-                        text = "Workouts & Training",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
+                    LearnMoreLink(onClick = { activeEvidence = whoDisclosure })
                 }
             }
 
-            // Uncoupled 7d vs prior 4w trend card
-            item(key = "wk_load_trend") {
-                val vol = snapshot?.weeklyVolume
-                val payload = vol?.payload
-                val bars = snapshot?.recentWeeklyWorkoutMinutes.orEmpty()
-                Surface(
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = focus.teal.track,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+            item(key = "wk_range_pills") {
+                TimeRangePills(
+                    ranges = listOf(TimeRangePreset.WEEK, TimeRangePreset.MONTH),
+                    selected = selectedRange,
+                    onSelect = {
+                        selectedRange = it
+                        periodOffset = 0
+                    },
+                    useLongLabels = true,
+                )
+            }
+
+            val loaded = periodData
+            if (loaded != null) {
+                item(key = "wk_period_nav") {
+                    PeriodNavRow(
+                        periodLabel = loaded.periodLabel,
+                        canAdvanceNext = loaded.canAdvanceNext,
+                        onPrev = { periodOffset -= 1 },
+                        onNext = { if (periodOffset < 0) periodOffset += 1 },
+                        onReset = { periodOffset = 0 },
+                    )
+                }
+
+                item(key = "wk_hero") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val (heroMain, heroSuffix, heroSub) = when (selectedFilter) {
+                            1 -> Triple(
+                                TimeSeriesLoader.formatDuration(loaded.totalDurationMinutes),
+                                "total",
+                                "Across ${loaded.totalSessionsCount} sessions in ${loaded.periodLabel.lowercase()}",
+                            )
+                            2 -> Triple(
+                                String.format(Locale.US, "%.1f", loaded.totalDistanceKm),
+                                "km",
+                                "Total distance across tracked sessions",
+                            )
+                            3 -> Triple(
+                                String.format(Locale.US, "%,d", loaded.totalCaloriesKcal),
+                                "kcal",
+                                "Active calories burned in this period",
+                            )
+                            else -> Triple(
+                                "${loaded.exerciseDaysCount} of ${loaded.totalDaysInPeriod}",
+                                "exercise days",
+                                "You exercised ${loaded.totalSessionsCount} time${if (loaded.totalSessionsCount == 1) "" else "s"} on ${loaded.exerciseDaysCount} day${if (loaded.exerciseDaysCount == 1) "" else "s"}",
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = heroMain,
+                                fontSize = 38.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = ct.textPrimary,
+                                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                            )
+                            Text(
+                                text = heroSuffix,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = ct.textSecondary,
+                                modifier = Modifier.padding(bottom = 7.dp),
+                            )
+                        }
+                        Text(heroSub, fontSize = 13.sp, color = ct.textSecondary)
+                        snapshot?.strengthDays?.payload?.let { st ->
+                            Text(
+                                text = "Strength: ${st.strengthDays} of ≥2 days/wk (WHO)",
+                                fontSize = 12.sp,
+                                color = ct.exerciseTeal,
+                            )
+                        }
+                    }
+                }
+
+                if (loaded.dayPills.isNotEmpty()) {
+                    item(key = "wk_day_pills") {
+                        ExerciseDayPillsRow(pills = loaded.dayPills)
+                    }
+                }
+
+                item(key = "wk_filters") {
+                    FilterChipRow(
+                        options = listOf("Exercise days", "Duration", "Distance", "Energy"),
+                        selectedIndex = selectedFilter,
+                        onSelect = { selectedFilter = it },
+                    )
+                }
+
+                val grouped = loaded.sessions.groupBy { it.groupLabel }
+                if (grouped.isEmpty()) {
+                    item(key = "wk_empty") {
+                        Surface(shape = RoundedCornerShape(20.dp), color = ct.card, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = if (!loaded.hasPermission) "Grant Exercise permission in Health Connect." else "No cached workouts in this period.",
+                                fontSize = 13.sp,
+                                color = ct.textSecondary,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    }
+                } else {
+                    grouped.forEach { (groupLabel, list) ->
+                        item(key = "wk_group_$groupLabel") {
+                            Text(
+                                text = groupLabel,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ct.textPrimary,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        items(list, key = { it.recordId }) { session ->
+                            GoogleExerciseRow(
+                                session = session,
+                                selectedFilter = selectedFilter,
+                                onClick = { onOpenWorkout(session.recordId) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Fallback for previews/tests without TimeSeriesLoader wired
+                items(recentWorkouts, key = { it.recordId }) { wk ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(role = Role.Button) { onOpenWorkout(wk.recordId) },
+                        shape = RoundedCornerShape(20.dp),
+                        color = ct.card,
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(14.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "WEEKLY VOLUME · UNCOUPLED 4W",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                ),
-                                color = focus.teal.bright,
-                            )
-                            if (vol != null) {
-                                CitationFootnotePill(
-                                    label = "Impellizzeri 2020",
-                                    onClick = {
-                                        activeEvidence = EvidenceDisclosureUi.fromCitationIds(
-                                            title = "Uncoupled Weekly Volume Trend",
-                                            ruleId = vol.ruleId.value,
-                                            summaryText = vol.summaryText,
-                                            citationIds = vol.citationIds,
-                                            caveatText = "Descriptive 7d vs prior 4-week avg only. No coupled ACWR injury-risk zone.",
-                                        )
-                                    },
-                                )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(wk.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
+                                Text(wk.subtitle, fontSize = 12.sp, color = ct.textSecondary)
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            Column {
-                                Text(
-                                    text = payload?.let { "${it.current7dMin.roundToInt()} min" } ?: "—",
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = Color.White,
-                                )
-                                Text(
-                                    text = payload?.prior4wAvgMin?.let { "Prior 4w avg: ${it.roundToInt()} min/wk" }
-                                        ?: "Building 4-week baseline",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = focus.teal.bright,
-                                )
-                            }
-                            if (bars.isNotEmpty()) {
-                                MiniBarsCanvas(
-                                    values = bars,
-                                    activeColor = focus.teal.bright,
-                                    modifier = Modifier
-                                        .height(44.dp)
-                                        .fillMaxWidth(0.45f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // WHO Strength Days (>=2/wk)
-            item(key = "wk_strength") {
-                val strength = snapshot?.strengthDays
-                val days = strength?.payload?.strengthDays ?: 0
-                Surface(
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = focus.amber.track,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                text = "STRENGTH DAYS (PAST 7D)",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                ),
-                                color = focus.amber.bright,
-                            )
-                            Text(
-                                text = "$days / 2 target",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        if (strength != null) {
-                            CitationFootnotePill(
-                                label = "WHO 2020",
-                                onClick = {
-                                    activeEvidence = EvidenceDisclosureUi.fromCitationIds(
-                                        title = "Strength Training Frequency",
-                                        ruleId = strength.ruleId.value,
-                                        summaryText = strength.summaryText,
-                                        citationIds = strength.citationIds,
-                                    )
-                                },
-                            )
+                            Text(wk.durationLabel, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
                         }
                     }
                 }
             }
 
             if (plannedWorkouts.isNotEmpty()) {
-                item(key = "wk_planned_hdr") {
+                item(key = "wk_planned_header") {
                     Text(
-                        text = "PLANNED SESSIONS (HEALTH CONNECT)",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = colors.inkSecondary,
+                        text = "Planned sessions",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ct.textPrimary,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                items(plannedWorkouts, key = { "planned_${it.recordId}" }) { planned ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(HealthRadii.Medium))
-                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(HealthRadii.Medium))
-                            .padding(12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = planned.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                                )
-                                Text(
-                                    text = "${planned.scheduleLabel} · ${planned.blockCount} blocks",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.inkSecondary,
-                                )
-                            }
-                            Text(
-                                text = "Planned",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkSecondary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "wk_recent_hdr") {
-                Text(
-                    text = "RECENT WORKOUTS (${recentWorkouts.size})",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    ),
-                    color = colors.inkSecondary,
-                )
-            }
-            if (recentWorkouts.isEmpty()) {
-                item(key = "wk_empty") {
-                    Text(
-                        text = "No workouts cached yet.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary,
-                    )
-                }
-            } else {
-                items(recentWorkouts, key = { "wk_${it.recordId}" }) { item ->
+                items(plannedWorkouts, key = { it.recordId }) { p ->
                     Surface(
-                        shape = RoundedCornerShape(HealthRadii.Medium),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button) { onOpenWorkout(item.recordId) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = ct.cardSubtle,
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
+                            modifier = Modifier.padding(14.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = listOfNotNull(
-                                        item.subtitle,
-                                        item.srpeLabel,
-                                        if (item.hasRoute) "GPS route" else null,
-                                    ).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.inkSecondary,
-                                )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(p.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
+                                Text("${p.scheduleLabel} • ${p.blockCount} blocks", fontSize = 12.sp, color = ct.textSecondary)
                             }
-                            Text(
-                                text = item.durationLabel,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = focus.teal.bright,
-                            )
+                            Text("Planned", fontSize = 12.sp, color = ct.linkAccent)
                         }
                     }
                 }
@@ -346,4 +325,72 @@ fun WorkoutsOverviewScreen(
     }
 
     EvidenceBottomSheetHost(disclosure = activeEvidence, onDismiss = { activeEvidence = null })
+}
+
+@Composable
+private fun GoogleExerciseRow(
+    session: ExerciseSessionCardData,
+    selectedFilter: Int,
+    onClick: () -> Unit,
+) {
+    val ct = LocalHealthChartTokens.current
+    val (rightMain, rightLabel) = when {
+        selectedFilter == 2 && session.distanceKm != null -> String.format(Locale.US, "%.2f", session.distanceKm) to "km"
+        selectedFilter == 3 && session.caloriesKcal != null -> "${session.caloriesKcal}" to "kcal"
+        session.avgHrBpm != null -> "${session.avgHrBpm}" to "avg bpm"
+        session.caloriesKcal != null -> "${session.caloriesKcal}" to "kcal"
+        session.srpeAu != null -> "${session.srpeAu}" to "sRPE AU"
+        else -> session.durationLabel to "duration"
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = ct.card,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(ct.exerciseTealTrack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = session.title.firstOrNull()?.uppercase() ?: "W",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ct.exerciseTeal,
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(session.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ct.textPrimary)
+                val meta = buildString {
+                    append(session.timeLabel)
+                    append(" • ")
+                    append(session.durationLabel)
+                    if (session.hasRoute) append(" • GPS")
+                }
+                Text(meta, fontSize = 12.sp, color = ct.textSecondary)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = rightMain,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = ct.textPrimary,
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                )
+                Text(rightLabel, fontSize = 11.sp, color = ct.textSecondary)
+            }
+        }
+    }
 }

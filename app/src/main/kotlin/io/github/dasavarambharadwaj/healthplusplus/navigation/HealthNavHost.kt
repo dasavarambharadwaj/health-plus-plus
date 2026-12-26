@@ -50,10 +50,16 @@ import androidx.navigation.navArgument
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthSpacing
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.LocalHealthColors
 import io.github.dasavarambharadwaj.healthplusplus.features.body.BodyClinicalScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.MetricTrendDetailScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.SeriesKind
+import io.github.dasavarambharadwaj.healthplusplus.features.charts.TimeSeriesLoader
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreRecordFormatter
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.ExploreViewModel
 import io.github.dasavarambharadwaj.healthplusplus.features.explore.SleepRecoveryCardioScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.heartrate.HeartRateDetailScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.sleep.SleepDetailScreen
+import io.github.dasavarambharadwaj.healthplusplus.features.vitals.VitalsHubScreen
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.Epic2InsightSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.InsightEvaluationCoordinator
 import io.github.dasavarambharadwaj.healthplusplus.features.insights.LocalUserProfile
@@ -145,6 +151,14 @@ fun HealthNavHost(
     }.collectAsStateWithLifecycle(initialValue = LocalUserProfile())
     val insightCoordinator = remember(healthCacheRepository, permissionStateRepository, zoneId, clockEpochMs) {
         InsightEvaluationCoordinator(
+            healthCacheRepository = healthCacheRepository,
+            permissionStateRepository = permissionStateRepository,
+            zoneId = zoneId,
+            clockEpochMs = clockEpochMs,
+        )
+    }
+    val timeSeriesLoader = remember(healthCacheRepository, permissionStateRepository, zoneId, clockEpochMs) {
+        TimeSeriesLoader(
             healthCacheRepository = healthCacheRepository,
             permissionStateRepository = permissionStateRepository,
             zoneId = zoneId,
@@ -322,6 +336,52 @@ fun HealthNavHost(
                     onOpenSleepRecovery = { navController.navigate(HealthRoutes.EXPLORE_SLEEP_RECOVERY) },
                     onOpenWorkouts = { navController.navigate(HealthRoutes.EXPLORE_WORKOUTS) },
                     onOpenBodyClinical = { navController.navigate(HealthRoutes.EXPLORE_BODY_CLINICAL) },
+                    onOpenVitals = { navController.navigate(HealthRoutes.EXPLORE_VITALS) },
+                    onOpenHeartRate = { navController.navigate(HealthRoutes.EXPLORE_HEART_RATE) },
+                    onOpenSleep = { navController.navigate(HealthRoutes.EXPLORE_SLEEP) },
+                    onOpenSeries = { kind -> navController.navigate(HealthRoutes.metricTrend(kind.name)) },
+                )
+            }
+            composable(HealthRoutes.EXPLORE_VITALS) {
+                VitalsHubScreen(
+                    timeSeriesLoader = timeSeriesLoader,
+                    dispatchers = dispatchers,
+                    onOpenSeries = { kind -> navController.navigate(HealthRoutes.metricTrend(kind.name)) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(HealthRoutes.EXPLORE_HEART_RATE) {
+                HeartRateDetailScreen(
+                    timeSeriesLoader = timeSeriesLoader,
+                    profile = userProfile,
+                    dispatchers = dispatchers,
+                    onBack = { navController.popBackStack() },
+                    zoneId = zoneId,
+                )
+            }
+            composable(HealthRoutes.EXPLORE_SLEEP) {
+                SleepDetailScreen(
+                    timeSeriesLoader = timeSeriesLoader,
+                    dispatchers = dispatchers,
+                    onBack = { navController.popBackStack() },
+                    zoneId = zoneId,
+                )
+            }
+            composable(
+                route = HealthRoutes.METRIC_TREND_PATTERN,
+                arguments = listOf(
+                    navArgument(HealthRoutes.ARG_SERIES_KIND) {
+                        type = NavType.StringType
+                    },
+                ),
+            ) { entry ->
+                val kind = SeriesKind.fromName(entry.arguments?.getString(HealthRoutes.ARG_SERIES_KIND))
+                    ?: SeriesKind.RESPIRATORY_RATE
+                MetricTrendDetailScreen(
+                    kind = kind,
+                    timeSeriesLoader = timeSeriesLoader,
+                    dispatchers = dispatchers,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(HealthRoutes.EXPLORE_SLEEP_RECOVERY) {
@@ -337,6 +397,8 @@ fun HealthNavHost(
                     plannedWorkouts = plannedWorkouts,
                     onBack = { navController.popBackStack() },
                     onOpenWorkout = { recordId -> navController.navigate(HealthRoutes.workout(recordId)) },
+                    timeSeriesLoader = timeSeriesLoader,
+                    dispatchers = dispatchers,
                 )
             }
             composable(HealthRoutes.EXPLORE_BODY_CLINICAL) {
@@ -359,6 +421,9 @@ fun HealthNavHost(
                         }
                     },
                     onBack = { navController.popBackStack() },
+                    timeSeriesLoader = timeSeriesLoader,
+                    dispatchers = dispatchers,
+                    onOpenSeries = { kind -> navController.navigate(HealthRoutes.metricTrend(kind.name)) },
                 )
             }
             composable(HealthRoutes.YOU) {

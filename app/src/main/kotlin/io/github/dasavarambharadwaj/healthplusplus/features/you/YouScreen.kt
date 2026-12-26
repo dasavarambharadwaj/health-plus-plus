@@ -92,20 +92,15 @@ fun YouScreen(
                 )
             }
 
-            // Privacy Shield
+            // Privacy Shield (calm matte surface, zero gradient)
             item(key = "privacy_shield") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(HealthRadii.Large))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF103821), MaterialTheme.colorScheme.surfaceContainer),
-                            ),
-                        )
-                        .padding(14.dp),
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(HealthRadii.Large),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     Row(
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -113,10 +108,10 @@ fun YouScreen(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF163623)),
+                                .background(Color(0xFF1B3422)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("✓", color = Color(0xFF69E693), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                            Text("✓", color = Color(0xFF62D37D), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                         }
                         Column {
                             Text(
