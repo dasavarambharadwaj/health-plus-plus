@@ -116,8 +116,13 @@ private val LARGE_TILE_HEIGHT = 204.dp
 private val FOCUS_PAGE_HEIGHT = 417.dp
 
 private fun categoryFor(key: String): FocusTileCategory = when (key) {
-    TodayMetricCatalog.KEY_SLEEP -> FocusTileCategory.PURPLE
-    TodayMetricCatalog.KEY_INTENSITY -> FocusTileCategory.AMBER
+    TodayMetricCatalog.KEY_SLEEP,
+    TodayMetricCatalog.KEY_SLEEP_SCORE,
+    TodayMetricCatalog.KEY_READINESS,
+    -> FocusTileCategory.PURPLE
+    TodayMetricCatalog.KEY_INTENSITY,
+    TodayMetricCatalog.KEY_CARDIO_LOAD,
+    -> FocusTileCategory.AMBER
     TodayMetricCatalog.KEY_STEPS,
     TodayMetricCatalog.KEY_ACTIVE_BURN,
     TodayMetricCatalog.KEY_TOTAL_BURN,
@@ -130,6 +135,7 @@ private fun categoryFor(key: String): FocusTileCategory = when (key) {
     TodayMetricCatalog.KEY_SPO2,
     TodayMetricCatalog.KEY_SKIN_TEMP,
     -> FocusTileCategory.NEUTRAL
+    TodayMetricCatalog.KEY_BIO_AGE -> FocusTileCategory.BLUE
     else -> FocusTileCategory.BLUE
 }
 
@@ -196,7 +202,42 @@ fun TodayScreen(
         if (state.metricsByKey.isNotEmpty()) state.metricsByKey else state.pages.flatten().associateBy { it.key }
     }
     val totalPages = remember(layout) { FocusGridCatalog.pageCount(layout) }
-    val selectedMetric = selectedMetricKey?.let { metricsByKey[it] }
+    val dailyScores = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot) }
+    val scoreItemsByKey = remember(dailyScores) {
+        mapOf(
+            TodayMetricCatalog.KEY_READINESS to dailyScores.readinessScore,
+            TodayMetricCatalog.KEY_SLEEP_SCORE to dailyScores.sleepScore,
+            TodayMetricCatalog.KEY_CARDIO_LOAD to dailyScores.cardioLoad,
+            TodayMetricCatalog.KEY_BIO_AGE to dailyScores.biologicalAge,
+        )
+    }
+    val enrichedMetricsByKey = remember(metricsByKey, dailyScores, scoreItemsByKey) {
+        val base = metricsByKey.toMutableMap()
+        val sleepBase = base[TodayMetricCatalog.KEY_SLEEP]
+        if (sleepBase != null && dailyScores.sleepScore.numericScore != null) {
+            val scorePrefix = "Score ${dailyScores.sleepScore.scoreText}"
+            val nextSub = if (!sleepBase.secondaryText.isNullOrBlank()) {
+                "$scorePrefix · ${sleepBase.secondaryText}"
+            } else {
+                scorePrefix
+            }
+            base[TodayMetricCatalog.KEY_SLEEP] = sleepBase.copy(secondaryText = nextSub)
+        }
+        TodayMetricCatalog.scoreDefinitions.forEach { def ->
+            val item = scoreItemsByKey[def.key] ?: return@forEach
+            val available = item.numericScore != null
+            base[def.key] = TodayMetricValue(
+                definition = def,
+                primaryText = if (available) item.scoreText else null,
+                secondaryText = if (available) item.scaleLabel else null,
+                dataState = if (available) TodayMetricDataState.AVAILABLE else TodayMetricDataState.MISSING_DATA,
+                statusMessage = item.statusLabel,
+                detailLines = listOf(item.breakdown),
+            )
+        }
+        base.toMap()
+    }
+    val selectedMetric = selectedMetricKey?.let { enrichedMetricsByKey[it] }
     var expandedTrackRowId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(trackFocusToken) {
@@ -215,7 +256,7 @@ fun TodayScreen(
         EditFocusScreen(
             state = state,
             layout = layout,
-            metricsByKey = metricsByKey,
+            metricsByKey = enrichedMetricsByKey,
             onToggleFocusBox = onToggleFocusBox,
             onRemoveFocusBox = onRemoveFocusBox,
             onReplaceFocusLayout = onReplaceFocusLayout,
@@ -270,37 +311,20 @@ fun TodayScreen(
                         },
                         onReset = onBackToToday,
                     )
-                    val dailyScores = remember(insightSnapshot) { DailyScoresCalculator.compute(insightSnapshot) }
-                    val enrichedMetricsByKey = remember(metricsByKey, dailyScores) {
-                        val sleepBase = metricsByKey[TodayMetricCatalog.KEY_SLEEP]
-                        if (sleepBase != null && dailyScores.sleepScore.numericScore != null) {
-                            val scorePrefix = "Score ${dailyScores.sleepScore.scoreText}"
-                            val nextSub = if (!sleepBase.secondaryText.isNullOrBlank()) {
-                                "$scorePrefix · ${sleepBase.secondaryText}"
-                            } else {
-                                scorePrefix
-                            }
-                            metricsByKey + (TodayMetricCatalog.KEY_SLEEP to sleepBase.copy(secondaryText = nextSub))
-                        } else {
-                            metricsByKey
-                        }
-                    }
                     FixedFocusPager(
                         layout = layout,
                         totalPages = totalPages,
                         metricsByKey = enrichedMetricsByKey,
                         focusColors = focusColors,
                         onMetricClick = { metric ->
-                            val handled = onOpenMetricRoute?.invoke(metric) == true
-                            if (!handled) selectedMetricKey = metric.key
+                            val scoreItem = scoreItemsByKey[metric.key]
+                            if (scoreItem != null) {
+                                selectedScoreItem = scoreItem
+                            } else {
+                                val handled = onOpenMetricRoute?.invoke(metric) == true
+                                if (!handled) selectedMetricKey = metric.key
+                            }
                         },
-                    )
-                    // Readiness, Cardio Load & Biological Age as regular Overview boxes
-                    // (styled identically to every other small box; tap to explain exact algorithm).
-                    OverviewScoreBoxesGrid(
-                        scores = dailyScores,
-                        focusColors = focusColors,
-                        onScoreClick = { item -> selectedScoreItem = item },
                     )
                     ReadOnlyQuickRow(
                         focusColors = focusColors,
@@ -1303,7 +1327,9 @@ private fun DrawScope.drawMetricGlyph(metricKey: String, color: Color, cutoutCol
                 center = Offset(cx + s * 0.11f, cy - s * 0.08f),
             )
         }
-        TodayMetricCatalog.KEY_INTENSITY -> {
+        TodayMetricCatalog.KEY_INTENSITY,
+        TodayMetricCatalog.KEY_READINESS,
+        -> {
             val bolt = Path().apply {
                 moveTo(cx + s * 0.04f, cy - s * 0.24f)
                 lineTo(cx - s * 0.12f, cy + s * 0.02f)
@@ -1314,6 +1340,30 @@ private fun DrawScope.drawMetricGlyph(metricKey: String, color: Color, cutoutCol
                 close()
             }
             drawPath(bolt, color = color)
+        }
+        TodayMetricCatalog.KEY_SLEEP_SCORE -> {
+            drawCircle(color = color, radius = s * 0.26f, center = Offset(cx, cy))
+            drawCircle(
+                color = cutoutColor,
+                radius = s * 0.20f,
+                center = Offset(cx + s * 0.12f, cy - s * 0.07f),
+            )
+            drawCircle(color = color, radius = s * 0.06f, center = Offset(cx + s * 0.20f, cy - s * 0.20f))
+        }
+        TodayMetricCatalog.KEY_CARDIO_LOAD -> {
+            val wave = Path().apply {
+                moveTo(cx - s * 0.28f, cy + s * 0.02f)
+                lineTo(cx - s * 0.12f, cy + s * 0.02f)
+                lineTo(cx - s * 0.03f, cy - s * 0.20f)
+                lineTo(cx + s * 0.08f, cy + s * 0.20f)
+                lineTo(cx + s * 0.16f, cy + s * 0.02f)
+                lineTo(cx + s * 0.28f, cy + s * 0.02f)
+            }
+            drawPath(wave, color = color, style = stroke)
+        }
+        TodayMetricCatalog.KEY_BIO_AGE -> {
+            drawCircle(color = color, radius = s * 0.25f, center = Offset(cx, cy), style = stroke)
+            drawCircle(color = color, radius = s * 0.09f, center = Offset(cx, cy))
         }
         TodayMetricCatalog.KEY_ACTIVE_BURN,
         TodayMetricCatalog.KEY_TOTAL_BURN,
@@ -1887,7 +1937,7 @@ private fun EditFocusScreen(
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                             ),
-                                            color = Color.White,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         )
                                     }
                                 }
@@ -1951,6 +2001,57 @@ private fun EditFocusScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
+                text = "Scores — configurable on any page",
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            TodayMetricCatalog.scoreDefinitions.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),
+                ) {
+                    pair.forEach { definition ->
+                        val id = FocusGridCatalog.smallIdFor(definition.key)
+                        val selected = id in placedIds
+                        val preview = metricsByKey[definition.key] ?: TodayMetricValue(
+                            definition = definition,
+                            dataState = TodayMetricDataState.MISSING_DATA,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("today_picker_${definition.key}"),
+                        ) {
+                            Box(modifier = Modifier.alpha(if (selected) 0.42f else 1f)) {
+                                SmallFocusTile(
+                                    metric = preview,
+                                    focusColors = focusColors,
+                                    testTag = "today_picker_preview_${definition.key}",
+                                    onClick = {
+                                        onToggleFocusBox(
+                                            id,
+                                            FocusBoxKind.SMALL,
+                                            definition.key,
+                                            lazyGridState.firstVisibleItemIndex / 2,
+                                        )
+                                    },
+                                )
+                            }
+                            PickerPlusBadge(
+                                added = selected,
+                                focusColors = focusColors,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 2.dp, y = (-5).dp),
+                            )
+                        }
+                    }
+                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
                 text = "Metric boxes small (1×2) — 6 rows per 4×6 page",
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
                 color = MaterialTheme.colorScheme.onBackground,
@@ -1963,7 +2064,7 @@ private fun EditFocusScreen(
                     modifier = Modifier.testTag("today_min_pinned_note"),
                 )
             }
-            state.pickerPool.chunked(2).forEach { pair ->
+            state.pickerPool.filterNot { it.key in TodayMetricCatalog.scoreKeys }.chunked(2).forEach { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(FOCUS_GRID_GAP),

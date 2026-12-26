@@ -452,6 +452,7 @@ fun HealthNavHost(
                         syncChangeNotifier = syncChangeNotifier,
                         dispatchers = dispatchers,
                         zoneId = zoneId,
+                        clockEpochMs = clockEpochMs,
                     ),
                 )
                 val exploreState by exploreViewModel.uiState.collectAsStateWithLifecycle()

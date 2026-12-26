@@ -5,10 +5,20 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.dasavarambharadwaj.healthplusplus.features.today.TodayMetricValue
 import io.github.dasavarambharadwaj.healthplusplus.features.today.formatDateTime
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.AggregateBucketPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.DistancePayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.ElevationGainedPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.EnergyPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.FloorsClimbedPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.HydrationPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.RecordPayloadCodec
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.StepsPayload
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.cache.WheelchairPushesPayload
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.client.HealthPermissionCatalog
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.client.HealthPermissionState
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.DispatcherProvider
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.common.RecordTypeCode
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedAggregateBucket
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedRecordRow
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.CachedTypeState
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.HealthCacheRepository
@@ -16,6 +26,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.Permiss
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionStateRepository
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.ProvenanceSummary
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncChangeNotifier
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.AggregateMetricKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +37,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * State holder for the Stage 1 `Explore` all-metric viewer (`E03-REQ-08`, `E03-REQ-08b`,
@@ -40,6 +55,7 @@ class ExploreViewModel(
     private val dispatchers: DispatcherProvider,
     private val syncChangeNotifier: SyncChangeNotifier? = null,
     private val zoneId: ZoneId = ZoneId.systemDefault(),
+    private val clockEpochMs: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     private data class ExploreQueryFingerprint(
@@ -56,6 +72,7 @@ class ExploreViewModel(
     private var latestMetricRowsByType: Map<RecordTypeCode, ExploreMetricRowUi> = emptyMap()
     private var lastQueryFingerprint: ExploreQueryFingerprint? = null
     private var cachedLatestByCode: Map<Int, CachedRecordRow> = emptyMap()
+    private var cachedTodayTotalsByType: Map<RecordTypeCode, String> = emptyMap()
     private var cachedProvenanceByCode: Map<Int, List<ExploreProvenanceItemUi>> = emptyMap()
     private var detailJob: Job? = null
 
@@ -155,18 +172,26 @@ class ExploreViewModel(
         val didReload = queryFingerprint != lastQueryFingerprint
 
         val latestByCode: Map<Int, CachedRecordRow>
+        val todayTotalsByType: Map<RecordTypeCode, String>
         val provenanceByCode: Map<Int, List<ExploreProvenanceItemUi>>
         var errorMessage: String? = null
         if (grantedTypes.isEmpty()) {
             lastQueryFingerprint = queryFingerprint
             cachedLatestByCode = emptyMap()
+            cachedTodayTotalsByType = emptyMap()
             cachedProvenanceByCode = emptyMap()
             latestByCode = emptyMap()
+            todayTotalsByType = emptyMap()
             provenanceByCode = emptyMap()
         } else if (!didReload) {
             latestByCode = cachedLatestByCode
+            todayTotalsByType = cachedTodayTotalsByType
             provenanceByCode = cachedProvenanceByCode
         } else {
+            val todayDate = Instant.ofEpochMilli(clockEpochMs()).atZone(zoneId).toLocalDate()
+            val todayIso = todayDate.toString()
+            val startOfDayMs = todayDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+            val endOfDayMs = todayDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
             val loaded = try {
                 withContext(dispatchers.io) {
                     val latest = healthCacheRepository.getLatestRecordPerType()
@@ -174,19 +199,44 @@ class ExploreViewModel(
                     val provenance = healthCacheRepository.getProvenanceSummaries()
                         .groupBy(ProvenanceSummary::typeCode)
                         .mapValues { (_, items) -> mergeProvenanceItems(items) }
-                    latest to provenance
+                    val todayTotals = mutableMapOf<RecordTypeCode, String>()
+                    for ((typeCode, aggregateKey) in TODAY_AGGREGATE_BY_TYPE) {
+                        if (typeCode !in grantedTypes) continue
+                        val bucket = runCatching {
+                            healthCacheRepository.getAggregateBucket(aggregateKey.storageKey, todayIso)
+                        }.getOrNull()
+                        val formattedFromBucket = bucket?.let { formatTodayBucket(typeCode, it) }
+                        if (formattedFromBucket != null) {
+                            todayTotals[typeCode] = formattedFromBucket
+                        } else if (typeCode in SUMMABLE_RAW_TYPES) {
+                            val todayRows = runCatching {
+                                healthCacheRepository.getRecordsInRange(typeCode, startOfDayMs, endOfDayMs)
+                            }.getOrDefault(emptyList())
+                            val summed = sumTodayRawRows(typeCode, todayRows)
+                            if (summed != null) {
+                                todayTotals[typeCode] = summed
+                            }
+                        }
+                    }
+                    Triple(latest, todayTotals.toMap(), provenance)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 errorMessage = "Could not load metrics from the local cache."
-                emptyMap<Int, CachedRecordRow>() to emptyMap<Int, List<ExploreProvenanceItemUi>>()
+                Triple(
+                    emptyMap<Int, CachedRecordRow>(),
+                    emptyMap<RecordTypeCode, String>(),
+                    emptyMap<Int, List<ExploreProvenanceItemUi>>(),
+                )
             }
             latestByCode = loaded.first
-            provenanceByCode = loaded.second
+            todayTotalsByType = loaded.second
+            provenanceByCode = loaded.third
             if (errorMessage == null) {
                 lastQueryFingerprint = queryFingerprint
                 cachedLatestByCode = latestByCode
+                cachedTodayTotalsByType = todayTotalsByType
                 cachedProvenanceByCode = provenanceByCode
             }
         }
@@ -229,6 +279,7 @@ class ExploreViewModel(
                             typeCode = type,
                             title = title,
                             latestRow = latestByCode[type.code],
+                            todayTotalText = todayTotalsByType[type],
                             provenanceItems = provenanceByCode[type.code].orEmpty(),
                             typeState = typeStateByCode[type.code],
                         )
@@ -372,9 +423,38 @@ class ExploreViewModel(
         typeCode: RecordTypeCode,
         title: String,
         latestRow: CachedRecordRow?,
+        todayTotalText: String?,
         provenanceItems: List<ExploreProvenanceItemUi>,
         typeState: CachedTypeState?,
     ): ExploreMetricRowUi {
+        if (todayTotalText != null) {
+            val countFromProvenance = provenanceItems.sumOf(ExploreProvenanceItemUi::recordCount)
+            val recordCount = if (countFromProvenance > 0) {
+                countFromProvenance
+            } else {
+                maxOf(typeState?.recordCount ?: 0, 1)
+            }
+            val provenanceSummary = latestRow?.let { row ->
+                ExploreRecordFormatter.formatProvenanceSummary(
+                    originPackage = row.dataOriginPackage,
+                    manufacturer = row.deviceManufacturer,
+                    model = row.deviceModel,
+                    deviceType = row.deviceType,
+                    recordingMethod = row.recordingMethod,
+                ).takeIf(String::isNotBlank)
+            }
+            return ExploreMetricRowUi(
+                typeCode = typeCode,
+                title = title,
+                valueText = todayTotalText,
+                recordCount = recordCount,
+                latestTimestampLabel = "Today",
+                provenanceSummary = provenanceSummary,
+                extraSourceCount = (provenanceItems.size - 1).coerceAtLeast(0),
+                hasRecords = true,
+                isTodayAggregate = true,
+            )
+        }
         if (latestRow == null) {
             return ExploreMetricRowUi(
                 typeCode = typeCode,
@@ -413,6 +493,117 @@ class ExploreViewModel(
         )
     }
 
+    private fun formatTodayBucket(typeCode: RecordTypeCode, bucket: CachedAggregateBucket): String? {
+        val payload = runCatching {
+            RecordPayloadCodec.decode(AggregateBucketPayload.serializer(), bucket.valueJson)
+        }.getOrNull() ?: return null
+        val longVal = payload.longValue
+        val doubleVal = payload.doubleValue
+        return when (typeCode) {
+            RecordTypeCode.STEPS -> {
+                val steps = longVal ?: doubleVal?.roundToLong() ?: return null
+                if (steps <= 0L) null else String.format(Locale.US, "%,d steps", steps)
+            }
+            RecordTypeCode.WHEELCHAIR_PUSHES -> {
+                val pushes = longVal ?: doubleVal?.roundToLong() ?: return null
+                if (pushes <= 0L) null else String.format(Locale.US, "%,d pushes", pushes)
+            }
+            RecordTypeCode.DISTANCE -> {
+                val meters = doubleVal ?: longVal?.toDouble() ?: return null
+                if (meters <= 0.0) null
+                else if (meters >= 1000.0) String.format(Locale.US, "%.2f km", meters / 1000.0)
+                else String.format(Locale.US, "%.0f m", meters)
+            }
+            RecordTypeCode.ACTIVE_CALORIES_BURNED,
+            RecordTypeCode.TOTAL_CALORIES_BURNED,
+            -> {
+                val kcal = doubleVal ?: longVal?.toDouble() ?: return null
+                if (kcal <= 0.0) null else String.format(Locale.US, "%,.0f kcal", kcal)
+            }
+            RecordTypeCode.FLOORS_CLIMBED -> {
+                val floors = doubleVal ?: longVal?.toDouble() ?: return null
+                if (floors <= 0.0) null else String.format(Locale.US, "%.1f floors", floors)
+            }
+            RecordTypeCode.ELEVATION_GAINED -> {
+                val m = doubleVal ?: longVal?.toDouble() ?: return null
+                if (m <= 0.0) null else String.format(Locale.US, "%.0f m", m)
+            }
+            RecordTypeCode.HYDRATION -> {
+                val liters = doubleVal ?: longVal?.toDouble() ?: return null
+                if (liters <= 0.0) null else String.format(Locale.US, "%.2f L", liters)
+            }
+            RecordTypeCode.ACTIVITY_INTENSITY -> {
+                val mins = doubleVal ?: longVal?.toDouble() ?: return null
+                if (mins <= 0.0) null else String.format(Locale.US, "%d min", mins.roundToInt())
+            }
+            RecordTypeCode.SLEEP_SESSION,
+            RecordTypeCode.MINDFULNESS_SESSION,
+            -> {
+                val sec = doubleVal ?: longVal?.toDouble() ?: return null
+                if (sec <= 0.0) null else {
+                    val totalMin = (sec / 60.0).roundToInt()
+                    val h = totalMin / 60
+                    val m = totalMin % 60
+                    if (h > 0) "${h}h ${m}m" else "$m min"
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun sumTodayRawRows(typeCode: RecordTypeCode, rows: List<CachedRecordRow>): String? {
+        if (rows.isEmpty()) return null
+        return when (typeCode) {
+            RecordTypeCode.STEPS -> {
+                val sum = rows.sumOf { row ->
+                    runCatching { RecordPayloadCodec.decode(StepsPayload.serializer(), row.payloadJson).count }.getOrDefault(0L)
+                }
+                if (sum <= 0L) null else String.format(Locale.US, "%,d steps", sum)
+            }
+            RecordTypeCode.WHEELCHAIR_PUSHES -> {
+                val sum = rows.sumOf { row ->
+                    runCatching { RecordPayloadCodec.decode(WheelchairPushesPayload.serializer(), row.payloadJson).count }.getOrDefault(0L)
+                }
+                if (sum <= 0L) null else String.format(Locale.US, "%,d pushes", sum)
+            }
+            RecordTypeCode.DISTANCE -> {
+                val sum = rows.sumOf { row ->
+                    runCatching { RecordPayloadCodec.decode(DistancePayload.serializer(), row.payloadJson).meters }.getOrDefault(0.0)
+                }
+                if (sum <= 0.0) null
+                else if (sum >= 1000.0) String.format(Locale.US, "%.2f km", sum / 1000.0)
+                else String.format(Locale.US, "%.0f m", sum)
+            }
+            RecordTypeCode.ACTIVE_CALORIES_BURNED,
+            RecordTypeCode.TOTAL_CALORIES_BURNED,
+            -> {
+                val sum = rows.sumOf { row ->
+                    runCatching { RecordPayloadCodec.decode(EnergyPayload.serializer(), row.payloadJson).kilocalories }.getOrDefault(0.0)
+                }
+                if (sum <= 0.0) null else String.format(Locale.US, "%,.0f kcal", sum)
+            }
+            RecordTypeCode.FLOORS_CLIMBED -> {
+                val sum = rows.sumOf { row ->
+                    runCatching { RecordPayloadCodec.decode(FloorsClimbedPayload.serializer(), row.payloadJson).floors }.getOrDefault(0.0)
+                }
+                if (sum <= 0.0) null else String.format(Locale.US, "%.1f floors", sum)
+            }
+            RecordTypeCode.ELEVATION_GAINED -> {
+                val sum = rows.sumOf { row ->
+                    runCatching { RecordPayloadCodec.decode(ElevationGainedPayload.serializer(), row.payloadJson).meters }.getOrDefault(0.0)
+                }
+                if (sum <= 0.0) null else String.format(Locale.US, "%.0f m", sum)
+            }
+            RecordTypeCode.HYDRATION -> {
+                val sum = rows.sumOf { row ->
+                    runCatching { RecordPayloadCodec.decode(HydrationPayload.serializer(), row.payloadJson).liters }.getOrDefault(0.0)
+                }
+                if (sum <= 0.0) null else String.format(Locale.US, "%.2f L", sum)
+            }
+            else -> null
+        }
+    }
+
     private fun mergeProvenanceItems(summaries: List<ProvenanceSummary>): List<ExploreProvenanceItemUi> =
         summaries
             .map(ExploreRecordFormatter::toProvenanceItem)
@@ -427,12 +618,38 @@ class ExploreViewModel(
     companion object {
         const val RECENT_ENTRIES_LIMIT = 15
 
+        private val TODAY_AGGREGATE_BY_TYPE: Map<RecordTypeCode, AggregateMetricKey> = mapOf(
+            RecordTypeCode.STEPS to AggregateMetricKey.STEPS_COUNT,
+            RecordTypeCode.DISTANCE to AggregateMetricKey.DISTANCE_METERS,
+            RecordTypeCode.ACTIVE_CALORIES_BURNED to AggregateMetricKey.ACTIVE_CALORIES_KCAL,
+            RecordTypeCode.TOTAL_CALORIES_BURNED to AggregateMetricKey.TOTAL_CALORIES_KCAL,
+            RecordTypeCode.FLOORS_CLIMBED to AggregateMetricKey.FLOORS_CLIMBED,
+            RecordTypeCode.ELEVATION_GAINED to AggregateMetricKey.ELEVATION_GAINED_METERS,
+            RecordTypeCode.HYDRATION to AggregateMetricKey.HYDRATION_LITERS,
+            RecordTypeCode.WHEELCHAIR_PUSHES to AggregateMetricKey.WHEELCHAIR_PUSHES,
+            RecordTypeCode.ACTIVITY_INTENSITY to AggregateMetricKey.ACTIVITY_INTENSITY_MINUTES,
+            RecordTypeCode.SLEEP_SESSION to AggregateMetricKey.SLEEP_DURATION_SECONDS,
+            RecordTypeCode.MINDFULNESS_SESSION to AggregateMetricKey.MINDFULNESS_DURATION_SECONDS,
+        )
+
+        private val SUMMABLE_RAW_TYPES: Set<RecordTypeCode> = setOf(
+            RecordTypeCode.STEPS,
+            RecordTypeCode.DISTANCE,
+            RecordTypeCode.ACTIVE_CALORIES_BURNED,
+            RecordTypeCode.TOTAL_CALORIES_BURNED,
+            RecordTypeCode.FLOORS_CLIMBED,
+            RecordTypeCode.ELEVATION_GAINED,
+            RecordTypeCode.HYDRATION,
+            RecordTypeCode.WHEELCHAIR_PUSHES,
+        )
+
         fun factory(
             healthCacheRepository: HealthCacheRepository,
             permissionStateRepository: PermissionStateRepository,
             dispatchers: DispatcherProvider,
             syncChangeNotifier: SyncChangeNotifier? = null,
             zoneId: ZoneId = ZoneId.systemDefault(),
+            clockEpochMs: () -> Long = System::currentTimeMillis,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -442,6 +659,7 @@ class ExploreViewModel(
                     dispatchers = dispatchers,
                     syncChangeNotifier = syncChangeNotifier,
                     zoneId = zoneId,
+                    clockEpochMs = clockEpochMs,
                 ) as T
         }
     }

@@ -26,6 +26,7 @@ import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.Mutable
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.PermissionSnapshot
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncChangeEvent
 import io.github.dasavarambharadwaj.healthplusplus.healthdata.repository.SyncReason
+import io.github.dasavarambharadwaj.healthplusplus.healthdata.sync.AggregateMetricKey
 import io.github.dasavarambharadwaj.healthplusplus.navigation.HealthNavHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -276,6 +277,49 @@ class ExploreScreenComposeTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("64 bpm", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    @Test
+    fun exploreShowsTodayAggregateTotalInsteadOfLatestRawDeltaRow() {
+        val deltaStepRow = cachedRecord(
+            recordId = "steps-delta",
+            typeCode = RecordTypeCode.STEPS,
+            startTimeEpochMs = baseMs + 60_000L,
+            endTimeEpochMs = baseMs + 120_000L,
+            payloadJson = RecordPayloadCodec.encode(StepsPayload.serializer(), StepsPayload(13L)),
+        )
+        val todayIso = java.time.Instant.ofEpochMilli(baseMs).atZone(ZoneOffset.UTC).toLocalDate().toString()
+        val todayBucket = aggregateBucket(
+            metricType = AggregateMetricKey.STEPS_COUNT.storageKey,
+            localDate = todayIso,
+            longValue = 7006L,
+            unit = "count",
+        )
+        val permissions = listOf(
+            permissionSnapshot(RecordTypeCode.STEPS.permissionName, HealthPermissionState.GRANTED),
+        )
+
+        composeRule.setContent {
+            HealthPlusPlusTheme {
+                HealthNavHost(
+                    healthCacheRepository = FakeHealthCacheRepository(listOf(deltaStepRow), listOf(todayBucket)),
+                    permissionStateRepository = FakePermissionStateRepository(permissions),
+                    appStateRepository = FakeAppStateRepository(),
+                    dispatchers = TestDispatcherProvider(),
+                    clockEpochMs = { baseMs + 180_000L },
+                    zoneId = ZoneOffset.UTC,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("bottom_tab_explore").performClick()
+        waitForTag("explore_screen")
+        composeRule.onNodeWithTag("explore_list")
+            .performScrollToNode(hasTestTag("explore_metric_steps"))
+        composeRule.onNodeWithTag("explore_metric_steps")
+            .assertTextContains("7,006 steps", substring = true)
+        composeRule.onNodeWithTag("explore_metric_steps")
+            .assertTextContains("Today", substring = true)
+        assertTrue(composeRule.onAllNodesWithText("13 steps", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     private fun openExplore(

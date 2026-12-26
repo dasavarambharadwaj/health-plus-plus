@@ -45,6 +45,19 @@ object TodayMetricCatalog {
     const val KEY_TOTAL_BURN = "totcal"
     const val KEY_FLOORS = "floors"
 
+    // Configurable derived score boxes (placed inside the upper 4x6 Focus grid).
+    const val KEY_READINESS = "readiness"
+    const val KEY_SLEEP_SCORE = "sleep_score"
+    const val KEY_CARDIO_LOAD = "cardio_load"
+    const val KEY_BIO_AGE = "bio_age"
+
+    val scoreKeys: Set<String> = setOf(
+        KEY_READINESS,
+        KEY_SLEEP_SCORE,
+        KEY_CARDIO_LOAD,
+        KEY_BIO_AGE,
+    )
+
     const val SLOTS_PER_PAGE = 3
     const val MIN_PINNED_COUNT = 3
 
@@ -153,11 +166,44 @@ object TodayMetricCatalog {
 
     private val coreRecordTypes: Set<RecordTypeCode> = definitions.map { it.recordType }.toSet()
 
+    val scoreDefinitions: List<TodayMetricDefinition> = listOf(
+        pureNumber(
+            key = KEY_READINESS,
+            label = "Readiness",
+            recordType = RecordTypeCode.HEART_RATE_VARIABILITY_RMSSD,
+            unit = "/ 100",
+            description = "Transparent on-device readiness index combining sleep score, HRV, resting HR, and breathing rate vs baseline.",
+        ),
+        pureNumber(
+            key = KEY_SLEEP_SCORE,
+            label = "Sleep score",
+            recordType = RecordTypeCode.SLEEP_SESSION,
+            unit = "/ 100",
+            description = "Transparent on-device sleep quality score from duration, efficiency, restorative stages, and regularity.",
+        ),
+        pureNumber(
+            key = KEY_CARDIO_LOAD,
+            label = "Cardio load",
+            recordType = RecordTypeCode.ACTIVE_CALORIES_BURNED,
+            unit = "/ 21",
+            description = "0–21 daily strain index from active calories, steps, and weekly MVPA minutes.",
+        ),
+        pureNumber(
+            key = KEY_BIO_AGE,
+            label = "Biological age",
+            recordType = RecordTypeCode.RESTING_HEART_RATE,
+            unit = "yrs",
+            description = "Opt-in HUNT aerobic Fitness Age estimate (Nes et al., 2011). Rough population estimate, not clinical age.",
+        ),
+    )
+
     /**
-     * All 42 Health Connect record types selectable on `Today` (`E03-REQ-12`), reusing
-     * `ExploreCatalog.displayTitle()` so zero Kotlin `*Record` class names appear in UI.
+     * All 42 Health Connect record types plus the 4 configurable score boxes selectable on
+     * `Today` (`E03-REQ-12`, `E13-REQ-01`), reusing `ExploreCatalog.displayTitle()` so zero
+     * Kotlin `*Record` class names appear in UI.
      */
     val allDefinitions: List<TodayMetricDefinition> = definitions +
+        scoreDefinitions +
         ExploreCatalog.allRecordTypes
             .filterNot { it in coreRecordTypes }
             .map { typeCode ->

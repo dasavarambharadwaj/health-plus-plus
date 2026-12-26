@@ -83,6 +83,18 @@ class FocusGridLayoutTest {
         assertNoOverlaps(fromLegacy)
     }
 
+    @Test
+    fun defaultLayoutIncludesAllScoreBoxesAndRoundTripsCodec() {
+        val initial = FocusGridCatalog.defaultLayout()
+        assertNoOverlaps(initial)
+        for (key in TodayMetricCatalog.scoreKeys) {
+            assertTrue("Missing score box $key in defaultLayout", initial.any { it.metricKey == key })
+        }
+        val encoded = FocusGridCatalog.encodeToPinnedSlots(initial)
+        val decoded = FocusGridCatalog.decodeFromPinnedSlots(encoded)
+        assertEquals(initial, decoded)
+    }
+
     private fun assertNoOverlaps(placements: List<FocusBoxPlacement>) {
         for (i in placements.indices) {
             val a = placements[i]

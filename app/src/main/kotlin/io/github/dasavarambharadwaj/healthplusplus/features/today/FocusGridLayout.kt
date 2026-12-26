@@ -93,10 +93,14 @@ object FocusGridCatalog {
         FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_RESTING_HR), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_RESTING_HR, page = 0, row = 4, col = 2),
         FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_STEPS), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_STEPS, page = 0, row = 5, col = 0),
         FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_ACTIVE_BURN), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_ACTIVE_BURN, page = 0, row = 5, col = 2),
-        // Page 1 (Expanded): remaining default small boxes + visible empty 4x6 slots
+        // Page 1 (Expanded): remaining default small boxes + configurable score boxes
         FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_DISTANCE), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_DISTANCE, page = 1, row = 0, col = 0),
         FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_SPO2), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_SPO2, page = 1, row = 0, col = 2),
         FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_HRV), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_HRV, page = 1, row = 1, col = 0),
+        FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_READINESS), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_READINESS, page = 1, row = 1, col = 2),
+        FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_SLEEP_SCORE), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_SLEEP_SCORE, page = 1, row = 2, col = 0),
+        FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_CARDIO_LOAD), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_CARDIO_LOAD, page = 1, row = 2, col = 2),
+        FocusBoxPlacement(smallIdFor(TodayMetricCatalog.KEY_BIO_AGE), FocusBoxKind.SMALL, TodayMetricCatalog.KEY_BIO_AGE, page = 1, row = 3, col = 0),
     )
 
     fun pageCount(placements: List<FocusBoxPlacement>, extraPages: Int = 0): Int {

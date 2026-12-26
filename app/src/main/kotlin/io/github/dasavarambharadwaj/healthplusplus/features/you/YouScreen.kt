@@ -19,10 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -37,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.dasavarambharadwaj.healthplusplus.designsystem.tokens.HealthRadii
@@ -54,13 +53,11 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Calm matte **`You`** Hub (`E10` + `E11`):
- * - Both top rings are **interactive** (`Permissions` → manage permissions/onboarding;
- *   `Insights Unlocked` → scrolls smoothly to your on-device profile!).
- * - Zero raw package dumps — friendly app chips via [FriendlyLabels.appLabel].
- * - Single grouped menu card for Sync Diagnostics, Onboarding & Permissions, and Privacy Rationale
- *   (preserving `you_open_diagnostics`, `you_reopen_onboarding`, `you_open_rationale`).
- * - Fully theme-aware in Light, Dark, AMOLED, Dynamic, and all 4 seed palettes.
+ * Clean, 2-click **`You`** hub (`E13-REQ-08`–`E13-REQ-10`):
+ * - No redundant top privacy banner.
+ * - Immediately surfaces interactive `Permissions` & `Insights` rings + 1-tap quick actions
+ *   (`Sync status`, `Export CSV`, `Export JSON`).
+ * - Crisp section labels & tightened M3 Expressive grouped cards.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -100,9 +97,9 @@ fun YouScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = HealthSpacing.CompactHorizontalMargin,
-                end = HealthSpacing.CompactHorizontalMargin,
-                top = HealthSpacing.Space5,
+                start = 14.dp,
+                end = 14.dp,
+                top = 14.dp,
                 bottom = HealthSpacing.Space6,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -110,53 +107,16 @@ fun YouScreen(
             item(key = "you_header") {
                 Text(
                     text = "You",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                    ),
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
 
-            // Privacy Shield (clickable → Privacy & Data Rationale)
-            item(key = "privacy_shield") {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(HealthRadii.Large))
-                        .clickable(role = Role.Button, onClick = onOpenRationale),
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("✓", color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "100% On-Device · Read-Only",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "No internet permission · No uploads · Tap for details",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.inkSecondary,
-                            )
-                        }
-                        Text("›", fontSize = 18.sp, color = colors.inkSecondary)
-                    }
-                }
-            }
-
-            // Interactive 2-up Live Rings
+            // Interactive 2-up Live Rings (above the fold)
             item(key = "live_rings") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -177,14 +137,14 @@ fun YouScreen(
                         title = "Insights",
                         actionHint = if (state.unlockedRuleCount < state.totalRuleCount) "Set profile ›" else "Active ›",
                         valueText = "${state.unlockedRuleCount}/${state.totalRuleCount}",
-                        fraction = state.unlockedRuleCount.toFloat() / state.totalRuleCount,
+                        fraction = if (state.totalRuleCount > 0) state.unlockedRuleCount.toFloat() / state.totalRuleCount else 0f,
                         ringColor = if (state.unlockedRuleCount >= state.totalRuleCount) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.tertiary
                         },
                         onClick = {
-                            scope.launch { listState.animateScrollToItem(3) }
+                            scope.launch { listState.animateScrollToItem(4) }
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -193,426 +153,450 @@ fun YouScreen(
                 }
             }
 
+            // 1-tap quick action pills (2 clicks max from anywhere in app)
+            item(key = "quick_actions") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("you_quick_actions"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        YouQuickActionPill(
+                            label = "Sync status",
+                            onClick = onOpenDiagnostics,
+                            modifier = Modifier.weight(1f),
+                        )
+                        YouQuickActionPill(
+                            label = "Export CSV",
+                            onClick = onExportCsv,
+                            modifier = Modifier.weight(1f),
+                        )
+                        YouQuickActionPill(
+                            label = "Export JSON",
+                            onClick = onExportJson,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    state.exportStatusMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            }
+
             // Appearance & Theme
             item(key = "theme_card") {
                 val pref = state.themePreference
-                Surface(
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    YouSectionLabel("APPEARANCE")
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = "Appearance",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            listOf(
-                                StoredThemeSeed.SAGE to Color(0xFF678D52),
-                                StoredThemeSeed.OCEAN to Color(0xFF2B7BA8),
-                                StoredThemeSeed.TERRACOTTA to Color(0xFFC47D5B),
-                                StoredThemeSeed.LILAC to Color(0xFF9672BA),
-                            ).forEach { (seed, swatchColor) ->
-                                val selected = !pref.useDynamicColor && pref.seed == seed
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .testTag("you_swatch_${seed.name.lowercase()}")
-                                        .clip(CircleShape)
-                                        .clickable(role = Role.Button) { onSelectSeed(seed) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchColor)
-                                            .border(
-                                                width = if (selected) 3.dp else 0.dp,
-                                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                                shape = CircleShape,
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (selected) {
-                                            Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    listOf(
+                                        StoredThemeSeed.SAGE to Color(0xFF678D52),
+                                        StoredThemeSeed.OCEAN to Color(0xFF2B7BA8),
+                                        StoredThemeSeed.TERRACOTTA to Color(0xFFC47D5B),
+                                        StoredThemeSeed.LILAC to Color(0xFF9672BA),
+                                    ).forEach { (seed, swatchColor) ->
+                                        val selected = !pref.useDynamicColor && pref.seed == seed
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .testTag("you_swatch_${seed.name.lowercase()}")
+                                                .clip(CircleShape)
+                                                .clickable(role = Role.Button) { onSelectSeed(seed) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatchColor)
+                                                    .border(
+                                                        width = if (selected) 2.5.dp else 0.dp,
+                                                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                                        shape = CircleShape,
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (selected) {
+                                                    Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        SettingSwitchRow(
-                            label = "Dynamic wallpaper color",
-                            checked = pref.useDynamicColor,
-                            onCheckedChange = onSetDynamicColor,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                StoredThemeMode.SYSTEM to "System",
-                                StoredThemeMode.LIGHT to "Light",
-                                StoredThemeMode.DARK to "Dark",
-                                StoredThemeMode.AMOLED to "AMOLED",
-                            ).forEach { (mode, label) ->
-                                val selected = pref.mode == mode
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("you_mode_${mode.name.lowercase()}")
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        )
-                                        .clickable(role = Role.Tab) { onSetThemeMode(mode) }
-                                        .padding(vertical = 10.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Optional On-Device Profile
-            item(key = "profile_card") {
-                Surface(
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = "Personal profile (optional, on-device)",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        StepperRow(
-                            label = "Age",
-                            valueText = state.profile.ageYears?.let { "$it y" } ?: "Not set",
-                            onMinus = { onAdjustAge(-1) },
-                            onPlus = { onAdjustAge(1) },
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Reference sex",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SexPill("Off", state.profile.biologicalSex == null) { onSetBiologicalSex(null) }
-                                SexPill("M", state.profile.biologicalSex == BiologicalSex.MALE) { onSetBiologicalSex(BiologicalSex.MALE) }
-                                SexPill("F", state.profile.biologicalSex == BiologicalSex.FEMALE) { onSetBiologicalSex(BiologicalSex.FEMALE) }
-                            }
-                        }
-                        SettingSwitchRow(
-                            label = "Glucose target context",
-                            checked = state.profile.diabetesContext,
-                            onCheckedChange = onSetDiabetesContext,
-                        )
-                    }
-                }
-            }
-
-            // Opt-in Rough Estimates (E12-REQ-06, off by default)
-            item(key = "rough_estimates_card") {
-                Surface(
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("you_rough_estimates_card"),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = "Rough estimates (experimental)",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "Off by default. Enables HUNT aerobic Fitness Age (±5–6 VO2max / ~10+ yr margin, Norwegian cohort) and Uth HR-ratio VO2max fallback (n=10/n=36 fit men, ±8% SEE). Never cellular/DNA age.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary,
-                        )
-                        SettingSwitchRow(
-                            label = "Show rough estimates in Explore",
-                            checked = state.profile.showRoughEstimates,
-                            onCheckedChange = onSetShowRoughEstimates,
-                        )
-                        if (state.profile.showRoughEstimates) {
-                            StepperRow(
-                                label = "Waist circumference",
-                                valueText = state.profile.waistCircumferenceCm?.let {
-                                    String.format(Locale.US, "%.0f cm", it)
-                                } ?: "Not set",
-                                onMinus = { onAdjustWaistCm(-1.0) },
-                                onPlus = { onAdjustWaistCm(1.0) },
-                            )
-                            StepperRow(
-                                label = "HUNT activity index",
-                                valueText = state.profile.huntActivityIndex?.let {
-                                    String.format(Locale.US, "%.0f / 45", it)
-                                } ?: "Not set",
-                                onMinus = { onAdjustHuntActivityIndex(-2.0) },
-                                onPlus = { onAdjustHuntActivityIndex(2.0) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Daily goals & bedtime
-            item(key = "routines_card") {
-                Surface(
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = "Daily goals & bedtime",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        StepperRow(
-                            label = "Steps target",
-                            valueText = String.format(Locale.US, "%,d", state.stepsTarget),
-                            onMinus = { onAdjustStepsTarget(-500) },
-                            onPlus = { onAdjustStepsTarget(500) },
-                        )
-                        StepperRow(
-                            label = "Bedtime goal",
-                            valueText = String.format(Locale.US, "%02d:00", state.bedtimeHour),
-                            onMinus = { onAdjustBedtimeHour(-1) },
-                            onPlus = { onAdjustBedtimeHour(1) },
-                        )
-                    }
-                }
-            }
-
-            // Connected Sources & Offline Export
-            item(key = "sources_export") {
-                Surface(
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = "Data sources & priority",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = if (sourceFilter.isSingleSourceActive) {
-                                "Showing data strictly from the selected source across the app."
-                            } else {
-                                "Combining all sources. Tap a source below to prioritize it when records conflict."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(
-                                SourceFilterMode.COMBINED_PRIORITY to "Combined (priority)",
-                                SourceFilterMode.SINGLE_SOURCE to "Single source",
-                            ).forEach { (mode, label) ->
-                                val selected = sourceFilter.mode == mode
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        )
-                                        .clickable(role = Role.Tab) {
-                                            val primary = sourceFilter.primaryPackage
-                                                ?: state.connectedSources.firstOrNull()
-                                            onSelectSourceFilter(
-                                                SourceFilterPreference(
-                                                    mode = if (primary == null) SourceFilterMode.COMBINED_PRIORITY else mode,
-                                                    primaryPackage = primary,
-                                                ),
-                                            )
-                                        }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                        if (state.connectedSources.isEmpty()) {
-                            Text(
-                                text = "No synced source apps yet.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.inkSecondary,
-                            )
-                        } else {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                val distinctSources = state.connectedSources
-                                    .map(::canonicalSourceKey)
-                                    .distinct()
-                                    .sortedBy { FriendlyLabels.appLabel(it).lowercase() }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(
-                                            if (sourceFilter.primaryPackage == null) {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
-                                            },
+                                listOf(
+                                    StoredThemeMode.SYSTEM to "System",
+                                    StoredThemeMode.LIGHT to "Light",
+                                    StoredThemeMode.DARK to "Dark",
+                                    StoredThemeMode.AMOLED to "AMOLED",
+                                ).forEach { (mode, label) ->
+                                    val selected = pref.mode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("you_mode_${mode.name.lowercase()}")
+                                            .clip(RoundedCornerShape(percent = 50))
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            )
+                                            .clickable(role = Role.Tab) { onSetThemeMode(mode) }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                         )
-                                        .clickable(role = Role.Tab) {
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.55f))
+                            SettingSwitchRow(
+                                label = "Dynamic wallpaper color",
+                                checked = pref.useDynamicColor,
+                                onCheckedChange = onSetDynamicColor,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Daily Goals & Personal Profile (combined cleanly)
+            item(key = "profile_goals_card") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    YouSectionLabel("GOALS & PROFILE")
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            StepperRow(
+                                label = "Steps target",
+                                valueText = String.format(Locale.US, "%,d", state.stepsTarget),
+                                onMinus = { onAdjustStepsTarget(-500) },
+                                onPlus = { onAdjustStepsTarget(500) },
+                            )
+                            StepperRow(
+                                label = "Bedtime goal",
+                                valueText = String.format(Locale.US, "%02d:00", state.bedtimeHour),
+                                onMinus = { onAdjustBedtimeHour(-1) },
+                                onPlus = { onAdjustBedtimeHour(1) },
+                            )
+                            HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.55f))
+                            StepperRow(
+                                label = "Age",
+                                valueText = state.profile.ageYears?.let { "$it y" } ?: "Not set",
+                                onMinus = { onAdjustAge(-1) },
+                                onPlus = { onAdjustAge(1) },
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Reference sex",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SexPill("Off", state.profile.biologicalSex == null) { onSetBiologicalSex(null) }
+                                    SexPill("M", state.profile.biologicalSex == BiologicalSex.MALE) { onSetBiologicalSex(BiologicalSex.MALE) }
+                                    SexPill("F", state.profile.biologicalSex == BiologicalSex.FEMALE) { onSetBiologicalSex(BiologicalSex.FEMALE) }
+                                }
+                            }
+                            SettingSwitchRow(
+                                label = "Glucose target context",
+                                checked = state.profile.diabetesContext,
+                                onCheckedChange = onSetDiabetesContext,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Data Sources & Priority
+            item(key = "sources_card") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    YouSectionLabel("DATA SOURCES")
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(
+                                    SourceFilterMode.COMBINED_PRIORITY to "Combined (priority)",
+                                    SourceFilterMode.SINGLE_SOURCE to "Single source",
+                                ).forEach { (mode, label) ->
+                                    val selected = sourceFilter.mode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(percent = 50))
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            )
+                                            .clickable(role = Role.Tab) {
+                                                val primary = sourceFilter.primaryPackage
+                                                    ?: state.connectedSources.firstOrNull()
+                                                onSelectSourceFilter(
+                                                    SourceFilterPreference(
+                                                        mode = if (primary == null) SourceFilterMode.COMBINED_PRIORITY else mode,
+                                                        primaryPackage = primary,
+                                                    ),
+                                                )
+                                            }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.connectedSources.isEmpty()) {
+                                Text(
+                                    text = "No synced source apps yet.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary,
+                                )
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    val distinctSources = state.connectedSources
+                                        .map(::canonicalSourceKey)
+                                        .distinct()
+                                        .sortedBy { FriendlyLabels.appLabel(it).lowercase() }
+                                    SourceChip(
+                                        label = if (sourceFilter.primaryPackage == null) "✓ Auto (best)" else "Auto (best)",
+                                        selected = sourceFilter.primaryPackage == null,
+                                        onClick = {
                                             onSelectSourceFilter(
                                                 SourceFilterPreference(
                                                     mode = SourceFilterMode.COMBINED_PRIORITY,
                                                     primaryPackage = null,
                                                 ),
                                             )
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text(
-                                        text = if (sourceFilter.primaryPackage == null) "✓ Auto (best)" else "Auto (best)",
-                                        fontSize = 12.sp,
-                                        fontWeight = if (sourceFilter.primaryPackage == null) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (sourceFilter.primaryPackage == null) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
                                         },
                                     )
-                                }
-                                distinctSources.forEach { pkg ->
-                                    val isPrimary = matchesSourceKey(pkg, sourceFilter.primaryPackage)
-                                    val appName = FriendlyLabels.appLabel(pkg)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(percent = 50))
-                                            .background(
-                                                if (isPrimary) {
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                                },
-                                            )
-                                            .clickable(role = Role.Tab) {
-                                                onSelectSourceFilter(
-                                                    sourceFilter.copy(primaryPackage = pkg),
-                                                )
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    ) {
-                                        Text(
-                                            text = if (isPrimary) "✓ $appName" else appName,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isPrimary) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
+                                    distinctSources.forEach { pkg ->
+                                        val isPrimary = matchesSourceKey(pkg, sourceFilter.primaryPackage)
+                                        val appName = FriendlyLabels.appLabel(pkg)
+                                        SourceChip(
+                                            label = if (isPrimary) "✓ $appName" else appName,
+                                            selected = isPrimary,
+                                            onClick = {
+                                                onSelectSourceFilter(sourceFilter.copy(primaryPackage = pkg))
                                             },
                                         )
                                     }
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    }
+                }
+            }
+
+            // Opt-in Rough Estimates (E12-REQ-06, off by default)
+            item(key = "rough_estimates_card") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    YouSectionLabel("EXPERIMENTAL")
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("you_rough_estimates_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            OutlinedButton(onClick = onExportJson, modifier = Modifier.weight(1f)) {
-                                Text("Export JSON")
+                            SettingSwitchRow(
+                                label = "Rough estimates (Fitness Age & VO₂max)",
+                                checked = state.profile.showRoughEstimates,
+                                onCheckedChange = onSetShowRoughEstimates,
+                            )
+                            Text(
+                                text = "Population estimates (HUNT / Uth equations). Not clinical or cellular age.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary,
+                            )
+                            if (state.profile.showRoughEstimates) {
+                                StepperRow(
+                                    label = "Waist circumference",
+                                    valueText = state.profile.waistCircumferenceCm?.let {
+                                        String.format(Locale.US, "%.0f cm", it)
+                                    } ?: "Not set",
+                                    onMinus = { onAdjustWaistCm(-1.0) },
+                                    onPlus = { onAdjustWaistCm(1.0) },
+                                )
+                                StepperRow(
+                                    label = "HUNT activity index",
+                                    valueText = state.profile.huntActivityIndex?.let {
+                                        String.format(Locale.US, "%.0f / 45", it)
+                                    } ?: "Not set",
+                                    onMinus = { onAdjustHuntActivityIndex(-2.0) },
+                                    onPlus = { onAdjustHuntActivityIndex(2.0) },
+                                )
                             }
-                            Button(onClick = onExportCsv, modifier = Modifier.weight(1f)) {
-                                Text("Export CSV")
-                            }
-                        }
-                        state.exportStatusMessage?.let { msg ->
-                            Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
             }
 
-            // Compact grouped Settings menu (preserves existing test tags without duplicate giant buttons)
+            // Compact grouped Tools & System menu (preserves existing test tags)
             item(key = "controls") {
-                Surface(
-                    shape = RoundedCornerShape(HealthRadii.Large),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column {
-                        MenuRow(
-                            title = "Sync diagnostics",
-                            subtitle = "Last sync, quotas & cache counts",
-                            testTag = "you_open_diagnostics",
-                            onClick = onOpenDiagnostics,
-                        )
-                        HorizontalDivider(color = colors.borderSubtle, modifier = Modifier.padding(horizontal = 14.dp))
-                        MenuRow(
-                            title = "Review onboarding & permissions",
-                            subtitle = "Battery settings & Health Connect grants",
-                            testTag = "you_reopen_onboarding",
-                            onClick = onReopenOnboarding,
-                        )
-                        HorizontalDivider(color = colors.borderSubtle, modifier = Modifier.padding(horizontal = 14.dp))
-                        MenuRow(
-                            title = "Privacy & data rationale",
-                            subtitle = "How local read-only access works",
-                            testTag = "you_open_rationale",
-                            onClick = onOpenRationale,
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    YouSectionLabel("SYSTEM")
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            MenuRow(
+                                title = "Sync diagnostics",
+                                subtitle = "Last sync, quotas & cache counts",
+                                testTag = "you_open_diagnostics",
+                                onClick = onOpenDiagnostics,
+                            )
+                            HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 14.dp))
+                            MenuRow(
+                                title = "Review onboarding & permissions",
+                                subtitle = "Battery settings & Health Connect grants",
+                                testTag = "you_reopen_onboarding",
+                                onClick = onReopenOnboarding,
+                            )
+                            HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 14.dp))
+                            MenuRow(
+                                title = "Privacy & data rationale",
+                                subtitle = "How read-only Health Connect access works",
+                                testTag = "you_open_rationale",
+                                onClick = onOpenRationale,
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun YouSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.8.sp,
+        ),
+        color = LocalHealthColors.current.inkSecondary,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
+
+@Composable
+private fun YouQuickActionPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -629,7 +613,7 @@ private fun MenuRow(
             .fillMaxWidth()
             .testTag(testTag)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -659,14 +643,14 @@ private fun ProgressRingCard(
             .clip(RoundedCornerShape(HealthRadii.Large))
             .clickable(role = Role.Button, onClick = onClick),
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Canvas(modifier = Modifier.size(64.dp)) {
-                    val stroke = Stroke(width = 12f, cap = StrokeCap.Round)
+                Canvas(modifier = Modifier.size(52.dp)) {
+                    val stroke = Stroke(width = 10f, cap = StrokeCap.Round)
                     drawCircle(color = trackColor, style = stroke)
                     drawArc(
                         color = ringColor,
@@ -678,12 +662,18 @@ private fun ProgressRingCard(
                 }
                 Text(
                     text = valueText,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum",
+                        fontSize = 11.5.sp,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Text(title, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
-            Text(actionHint, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                Text(actionHint, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }
@@ -702,6 +692,7 @@ private fun SettingSwitchRow(label: String, checked: Boolean, onCheckedChange: (
             text = label,
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }

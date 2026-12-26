@@ -107,3 +107,12 @@ description = "Add transparent, peer-reviewed autonomic recovery, sleep health, 
 covers = ["CAP-2", "CAP-3", "CAP-5", "CAP-6"]
 okrs = []
 after = [{ epic = 1, needs = "Room cache repositories, heart_rate_minutes, and sleep/workout records" }, { epic = 2, needs = ":core:insights contract, citations, and baseline calculators" }, { epic = 3, needs = "Today/Explore/You Compose navigation shell" }, { epic = 7, needs = "SleepRecoveryCardioScreen and EvidenceComponents" }, { epic = 8, needs = "WorkoutsOverviewScreen and WorkoutDetailScreen" }, { epic = 10, needs = "YouScreen settings and app_state.db user_settings" }]
+
+[[epic]]
+id = 13
+slug = "epic-overview-scores-explore-you-polish"
+title = "Configurable Score Focus Boxes, Today-Aggregated Explore & Clean You Hub"
+description = "Move Readiness, Sleep score, Cardio load, and Biological age into the configurable upper 4x6 Focus grid, fix Explore to show today's aggregated totals instead of raw deltas with a scannable 2-click UX redesign, and redesign the You hub without the redundant top privacy banner."
+covers = ["CAP-2", "CAP-3", "CAP-5", "CAP-6"]
+okrs = []
+after = [{ epic = 3, needs = "Today 4x6 Focus grid and Explore/You Compose shell" }, { epic = 10, needs = "You Hub controls and source filters" }, { epic = 12, needs = "DailyScoresCalculator and opt-in HUNT Fitness Age" }]

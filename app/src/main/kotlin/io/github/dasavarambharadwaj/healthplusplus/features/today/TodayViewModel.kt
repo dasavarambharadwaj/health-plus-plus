@@ -52,7 +52,9 @@ class TodayViewModel(
         defaultZoneId = zoneId,
     )
 
-    private val allCatalogKeys = TodayMetricCatalog.allDefinitions.map { it.key }
+    private val allCatalogKeys = TodayMetricCatalog.allDefinitions
+        .filterNot { it.key in TodayMetricCatalog.scoreKeys }
+        .map { it.key }
     private val selectedDate = MutableStateFlow<LocalDate?>(null)
     private val focusLayout = MutableStateFlow(FocusGridCatalog.defaultLayout())
     private val routineTargets = MutableStateFlow<List<TodayTrackRoutineTarget>>(emptyList())

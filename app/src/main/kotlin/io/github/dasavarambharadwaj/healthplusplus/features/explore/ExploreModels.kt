@@ -35,6 +35,7 @@ data class ExploreMetricRowUi(
     val provenanceSummary: String?,
     val extraSourceCount: Int,
     val hasRecords: Boolean,
+    val isTodayAggregate: Boolean = false,
 )
 
 data class ExploreDeniedMetricUi(

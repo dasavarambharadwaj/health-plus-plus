@@ -362,7 +362,7 @@ class TodayShellComposeTest {
 
         composeRule.onNodeWithTag("today_title").assertTextEquals("Overview")
         composeRule.onNodeWithTag("today_date_label").assertTextEquals("Sat, Dec 19")
-        composeRule.onNodeWithTag("today_edit_button").assertTextContains("Edit (11)")
+        composeRule.onNodeWithTag("today_edit_button").assertTextContains("Edit (15)")
         composeRule.onNodeWithTag("bottom_tab_today").assertTextEquals("Overview")
         composeRule.onNodeWithTag("bottom_tab_explore").assertTextEquals("Explore")
         composeRule.onNodeWithTag("bottom_tab_you").assertTextEquals("You")
@@ -385,7 +385,10 @@ class TodayShellComposeTest {
 
         composeRule.onNodeWithTag("bottom_tab_you").performClick()
         waitForTag("you_screen")
-        assertAnyText("100% On-Device · Read-Only")
+        assertTrue(
+            "Top on-device privacy banner must be removed from You",
+            composeRule.onAllNodesWithText("100% On-Device · Read-Only").fetchSemanticsNodes().isEmpty(),
+        )
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("you_reopen_onboarding"))
         composeRule.onNodeWithTag("you_reopen_onboarding").performClick()
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("you_open_rationale"))
@@ -433,12 +436,16 @@ class TodayShellComposeTest {
         assertAnyText("462 kcal")
         assertAnyText("80%")
 
-        // Page 2 (Expanded): fixed 4x6 grid (12 small slots), empty placeholders visible.
+        // Page 2 (Expanded): fixed 4x6 grid (12 small slots), includes configurable score boxes & empty placeholders.
         composeRule.onNodeWithTag("today_page_dot_1").performScrollTo().performClick()
         waitForTag("today_slot_dist")
         composeRule.onNodeWithTag("today_slot_hrv").assertExists()
         composeRule.onNodeWithTag("today_slot_spo2").assertExists()
-        composeRule.onNodeWithTag("today_empty_slot_1_3").assertExists()
+        composeRule.onNodeWithTag("today_slot_readiness").assertExists()
+        composeRule.onNodeWithTag("today_slot_sleep_score").assertExists()
+        composeRule.onNodeWithTag("today_slot_cardio_load").assertExists()
+        composeRule.onNodeWithTag("today_slot_bio_age").assertExists()
+        composeRule.onNodeWithTag("today_empty_slot_1_7").assertExists()
         composeRule.onNodeWithTag("today_empty_slot_1_11").assertExists()
         assertAnyText("6.1 km")
         assertAnyText("68 ms")
@@ -446,11 +453,8 @@ class TodayShellComposeTest {
 
         composeRule.onNodeWithTag("today_page_dot_0").performScrollTo().performClick()
         waitForTag("today_slot_sleep")
-        composeRule.onNodeWithTag("today_scores_strip").assertExists()
-        composeRule.onNodeWithTag("today_score_sleep").assertExists()
-        composeRule.onNodeWithTag("today_score_readiness").assertExists()
-        composeRule.onNodeWithTag("today_score_cardio").assertExists()
-        composeRule.onNodeWithTag("today_score_bio_age").assertExists()
+        // Hardcoded below-pager score block is removed; scores live inside the upper Focus pager.
+        composeRule.onNodeWithTag("today_scores_strip").assertDoesNotExist()
     }
 
     @Test
@@ -474,11 +478,11 @@ class TodayShellComposeTest {
         }
         composeRule.onNodeWithTag("today_picker_skin").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(16, appState.slots.value.size)
+        assertEquals(20, appState.slots.value.size)
 
         composeRule.onNodeWithTag("today_edit_button").performClick()
         waitForTag("today_edit_button")
-        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Edit (16)")
+        composeRule.onNodeWithTag("today_edit_button").assertTextEquals("Edit (20)")
         // Overflow beyond 2 pages creates Page 3 (dot index 2).
         composeRule.onNodeWithTag("today_page_dot_2").assertExists()
     }
