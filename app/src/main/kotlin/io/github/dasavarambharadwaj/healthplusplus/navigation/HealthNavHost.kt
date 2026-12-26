@@ -172,21 +172,6 @@ fun HealthNavHost(
         appStateRepository.observeSourceFilterPreference()
     }.collectAsStateWithLifecycle(initialValue = SourceFilterPreference())
     var availableSources by remember { mutableStateOf<List<String>>(emptyList()) }
-    val onSelectSourceFilter: (SourceFilterPreference) -> Unit = { pref ->
-        timeSeriesLoader.updateSourceFilter(pref)
-        hostScope.launch {
-            appStateRepository.saveSourceFilterPreference(pref, clockEpochMs())
-        }
-    }
-    val sharedSourceFilterBar: (@Composable () -> Unit)? = if (availableSources.isNotEmpty()) {
-        {
-            SourceFilterBar(
-                availableSources = availableSources,
-                selected = sourceFilter,
-                onSelect = onSelectSourceFilter,
-            )
-        }
-    } else null
     val insightCoordinator = remember(healthCacheRepository, permissionStateRepository, zoneId, clockEpochMs) {
         InsightEvaluationCoordinator(
             healthCacheRepository = healthCacheRepository,
@@ -208,6 +193,21 @@ fun HealthNavHost(
     var plannedWorkouts by remember { mutableStateOf<List<PlannedWorkoutItemUi>>(emptyList()) }
     var trackFocusToken by remember { mutableIntStateOf(0) }
     val hostScope = rememberCoroutineScope()
+    val onSelectSourceFilter: (SourceFilterPreference) -> Unit = { pref ->
+        timeSeriesLoader.updateSourceFilter(pref)
+        hostScope.launch {
+            appStateRepository.saveSourceFilterPreference(pref, clockEpochMs())
+        }
+    }
+    val sharedSourceFilterBar: (@Composable () -> Unit)? = if (availableSources.isNotEmpty()) {
+        {
+            SourceFilterBar(
+                availableSources = availableSources,
+                selected = sourceFilter,
+                onSelect = onSelectSourceFilter,
+            )
+        }
+    } else null
 
     val permSnapshots by remember(permissionStateRepository) {
         permissionStateRepository.observeSnapshots()
